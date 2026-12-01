@@ -1,14 +1,11 @@
-import { rng, iso, clamp, uid } from './util.js';
-import { zone, POS } from './court.js';
+import { rng, uid } from './util.js';
+import { zone } from './court.js';
 
-/* Exercícios que já existem na equipa; entram também quando se começa do zero. */
-export function defaultExercises() {
-  return [
-    { id: 'e1', name: '12/13/14', type: 'goal', parts: [{ id: 'll', label: 'LL · 10 em 12' }, { id: 'p2', label: '2P · 10 em 13' }, { id: 'p3', label: '3P · 10 em 14' }] },
-    { id: 'e2', name: 'Séries de 10', type: 'series', per: 10 },
-    { id: 'e4', name: '8+6', type: 'team', parts: [{ id: 'p2', label: '8 de 2P' }, { id: 'p3', label: '6 de 3P' }] }
-  ];
-}
+/* Todas jogam nos Sub22 (a equipa dos jogos de exemplo); as mais novas também nos Sub18 e algumas mais velhas também nos Seniores. */
+const SAMPLE_TEAMS = {
+  p4: ['Sub22', 'Seniores'], p7: ['Sub22', 'Seniores'], p12: ['Sub22', 'Seniores'], p11: ['Sub22', 'Seniores'],
+  p5: ['Sub18', 'Sub22'], p6: ['Sub18', 'Sub22'], p9: ['Sub18', 'Sub22'], p14: ['Sub18', 'Sub22'], p15: ['Sub18', 'Sub22']
+};
 
 export function sampleRoster() {
   return [
@@ -24,7 +21,7 @@ export function sampleRoster() {
     { id: 'p11', num: 11, name: 'Marta Neves', pos: 'Extremo/Poste', birth: '2005-07-15', height: 182, hand: 'Direita', selecao: 'Seleção Sub20' },
     { id: 'p13', num: 13, name: 'Catarina Dias', pos: 'Poste', birth: '2006-08-11', height: 186, hand: 'Direita', status: 'Lesionada', notes: 'Entorse no tornozelo esquerdo. Regresso previsto a 28 set.' },
     { id: 'p14', num: 14, name: 'Ana Faria', pos: 'Extremo', birth: '2008-05-05', height: 175, hand: 'Esquerda' }
-  ].map(p => Object.assign({ active: true, status: 'Disponível', selecao: '', notes: '' }, p));
+  ].map(p => Object.assign({ active: true, status: 'Disponível', selecao: '', notes: '', teams: SAMPLE_TEAMS[p.id] || ['Sub22'] }, p));
 }
 
 /* Gera um jogo plausível. lastQ/lastI permitem parar a meio (jogo a decorrer). */
@@ -69,40 +66,7 @@ export function sampleGames() {
   );
   return [
     mk('g1', '2026-09-05', 'Exemplo A', 'Sub22', true, 11),
-    mk('g2', '2026-09-12', 'Exemplo B', 'Sub18', false, 29),
+    mk('g2', '2026-09-12', 'Exemplo B', 'Sub22', false, 29),
     mk('g3', '2026-09-16', 'Exemplo C', 'Sub22', true, 18, true)
   ];
-}
-
-export function sampleTraining() {
-  const r = rng(7);
-  const exercises = [
-    ...defaultExercises().slice(0, 2),
-    { id: 'e3', name: 'Triplos após passe', type: 'series', per: 10 },
-    defaultExercises()[2]
-  ];
-  const ids = sampleRoster().map(p => p.id);
-  const skill = {}, trend = {};
-  ids.forEach(id => { skill[id] = { '3P': .30 + r() * .14, '2P': .40 + r() * .14, 'LL': .68 + r() * .16 }; trend[id] = -.002 + r() * .009; });
-  trend.p7 = .011; trend.p9 = .009; trend.p15 = -.003;
-  const adj = { c3e: .04, c3d: .04, f3: -.02, b2e: .02, b2d: .02 };
-  const series = [], goals = {}, team = {}; let k = 0, n = 1;
-  const shoot = (pr, max) => { let m = 0; for (let i = 0; i < max; i++) if (r() < pr) m++; return m; };
-  const sim = (pr, max) => { let m = 0; for (let i = 0; i < max; i++) { if (r() < pr) m++; if (m >= 10) return true; } return false; };
-  for (let d = new Date(2026, 7, 3); d <= new Date(2026, 8, 15); d.setDate(d.getDate() + 1)) {
-    const wd = d.getDay(); if (![1, 3, 5].includes(wd)) continue;
-    k++; const date = iso(d), present = ids.filter(() => r() < .9);
-    const pr = (id, kind, pos) => clamp(skill[id][kind] + trend[id] * k + (adj[pos] || 0));
-    present.forEach(id => {
-      for (let s = 0; s < 3; s++) { const pos = POS[Math.floor(r() * POS.length)]; series.push({ id: 's' + (n++), date, ex: 'e2', p: id, pos: pos.id, made: shoot(pr(id, pos.kind, pos.id), 10), att: 10 }); }
-      if (wd === 5) ['c3e', 'c3d'].forEach(pid => series.push({ id: 's' + (n++), date, ex: 'e3', p: id, pos: pid, made: shoot(pr(id, '3P', pid) - .03, 10), att: 10 }));
-      if (wd !== 5) {
-        goals[`${date}|e1|${id}|ll`] = sim(clamp(pr(id, 'LL', 'll') + .06), 12);
-        goals[`${date}|e1|${id}|p2`] = sim(clamp(pr(id, '2P', 'k2e') + .28), 13);
-        goals[`${date}|e1|${id}|p3`] = sim(clamp(pr(id, '3P', 'f3') + .36), 14);
-      }
-    });
-    if (wd === 5) team[`${date}|e4`] = { parts: { p2: r() < .45 + k * .025, p3: r() < .25 + k * .03 }, note: '' };
-  }
-  return { exercises, series, goals, team };
 }

@@ -12,7 +12,6 @@ import { compute } from './stats.js';
 import * as live from './views/live.js';
 import * as reports from './views/reports.js';
 import * as games from './views/games.js';
-import * as train from './views/train.js';
 import * as athletes from './views/athletes.js';
 import * as sync from './sync.js';
 
@@ -25,7 +24,7 @@ function renderSyncChip(s) {
 }
 
 const GAME_VIEWS = ['live', 'box', 'shots', 'lineups'];
-const VIEWS = ['games', ...GAME_VIEWS, 'train', 'atl'];
+const VIEWS = ['games', ...GAME_VIEWS, 'atl'];
 
 function pips(n) {
   let h = '';
@@ -75,7 +74,6 @@ function render() {
   else if (UI.view === 'box') reports.renderBox(st);
   else if (UI.view === 'shots') reports.renderShots();
   else if (UI.view === 'lineups') reports.renderLineups(st);
-  else if (UI.view === 'train') train.render();
   else if (UI.view === 'atl') athletes.render();
 }
 app.render = render;
@@ -116,7 +114,7 @@ async function start() {
   await load();
   if (db.meta.started) UI.view = game() && game().status === 'live' ? 'live' : 'games';
   initShell();
-  live.init(); reports.init(); games.init(); train.init(); athletes.init();
+  live.init(); reports.init(); games.init(); athletes.init();
   render();
   sync.init();
 }

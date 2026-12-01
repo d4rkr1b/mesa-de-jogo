@@ -150,61 +150,19 @@
   .seg button[aria-pressed="true"]{background:var(--ink);color:var(--ground)}
   .tabs .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
 
-  /* Treino */
-  .trainlayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:10px;align-items:start}
+  /* Formulários e listas */
   .rowline{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
   .rowline h2{margin:0}
+  .rowline.teamhead{margin:14px 0 6px}
   input[type="date"]{font:inherit;color:var(--ink);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color-scheme:dark}
   .stack{display:flex;flex-direction:column;gap:12px}
-  .chip.done small{color:var(--made)}
-  .chip[aria-pressed="true"].done small{color:var(--accent-ink)}
-  .drillchips .chip{align-items:flex-start;text-align:left}
-  .drillchips .chip b{font-size:16px}
-  .spotrow{display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid var(--line)}
-  .spotrow .sh{display:flex;justify-content:space-between;align-items:baseline}
-  .spotrow .sv{font-family:var(--display);font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}
-  .nums{display:flex;flex-wrap:wrap;gap:4px}
-  .nums button{width:42px;height:42px;border-radius:8px;background:var(--raise);font-family:var(--display);font-weight:600;font-size:18px;font-variant-numeric:tabular-nums}
-  .nums button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
-  .chartwrap{position:relative}
-  .chartwrap svg{width:100%;display:block;overflow:visible}
-  .ax{fill:var(--mute);font-size:11px;font-family:var(--body)}
-  .gridl{stroke:var(--line);stroke-width:1}
-  .tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--ground);font-size:12px;line-height:1.4;padding:6px 9px;border-radius:6px;white-space:nowrap;transform:translate(-50%,calc(-100% - 12px));z-index:2}
-  .lg{display:flex;gap:16px;font-size:12px;color:var(--mute);margin:6px 0 4px}
-  .lg span{display:flex;align-items:center;gap:6px}
-  .lg i{width:18px;height:0;border-top:2px solid var(--accent)}
-  .lg i.ref{border-top:2px dashed var(--mute)}
-  .up{color:var(--made)} .down{color:var(--miss)}
   tr.click{cursor:pointer} tr.click:hover td{background:var(--raise)}
   tr.on td{background:var(--raise)}
-  .newex{display:flex;flex-direction:column;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line);max-width:620px}
   .field{display:flex;flex-direction:column;gap:6px}
   .field input{font:inherit;font-size:16px;color:var(--ink);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
   .field input:focus{outline:2px solid var(--accent);outline-offset:1px}
   .big-seg{align-self:flex-start;flex-wrap:wrap}
   .big-seg button{font-size:16px;padding:8px 14px}
-  .chip.addex{border:1px dashed var(--faint);background:transparent}
-  .poscourt{width:100%;max-width:520px;display:block;border-radius:10px;align-self:center}
-  .spot{fill:var(--raise2);stroke:var(--court-line);stroke-width:.6}
-  .spot.on{fill:var(--accent);stroke:var(--accent)}
-  .spotbtn{cursor:pointer}
-  .spott{font-family:var(--display);font-weight:700;font-size:6.5px;fill:var(--ink);pointer-events:none}
-  .spott.dark{fill:var(--accent-ink)}
-  .posgrid{display:grid;grid-template-columns:1fr;gap:12px}
-  .posgrid .poscourt{max-width:420px}
-  .act[aria-pressed="true"]{outline:2px solid currentColor;background:var(--raise2)}
-  .act.ok[aria-pressed="true"]{background:var(--made)} .act.ok[aria-pressed="true"] b{color:#06140C}
-  .act.ko[aria-pressed="true"]{background:var(--miss)} .act.ko[aria-pressed="true"] b{color:#1D0606}
-  th.c,td.c{text-align:center}
-  .goalt td{padding:4px 6px}
-  .gc{width:68px;height:44px;border-radius:8px;background:var(--raise);font-size:20px;font-weight:700;color:var(--faint)}
-  .gc.ok{background:var(--made);color:#06140C}
-  .gc.ko{background:rgba(239,91,91,.2);color:var(--miss)}
-  .strip{display:inline-flex;gap:2px;margin-left:8px;vertical-align:middle}
-  .strip i{width:7px;height:14px;border-radius:2px;background:var(--line)}
-  .strip i.ok{background:var(--made)} .strip i.ko{background:var(--miss);opacity:.75}
-  @media (max-width:960px){ .posgrid{grid-template-columns:1fr} }
   .atlayout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:10px;align-items:start}
   .arow{display:grid;grid-template-columns:40px 1fr auto;gap:8px;align-items:center;padding:8px;border-radius:10px;text-align:left;background:var(--raise);border:2px solid transparent;min-height:54px}
   .arow.on{border-color:var(--accent)}
@@ -225,12 +183,6 @@
   .field select:focus,.field textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
   .ficha-head{display:flex;gap:18px;align-items:center}
   .bignum{font-family:var(--display);font-weight:700;font-size:72px;line-height:.9;color:var(--accent);font-variant-numeric:tabular-nums;min-width:84px;text-align:center}
-  .goalline{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:8px 0;border-top:1px solid var(--line)}
-  .gp{display:inline-flex;align-items:center;gap:4px}
-  .tag{display:inline-block;font-size:12px;background:var(--raise2);border-radius:6px;padding:2px 8px;margin:2px 0}
-  tr.detail td{background:var(--ground);white-space:normal;text-align:left}
-  tr.detail th{text-align:left}
-  tr.detail th .btn-sm{margin-left:6px;font-size:12px;padding:3px 8px}
   @media (max-width:960px){ .atlayout{grid-template-columns:1fr} .fform{grid-template-columns:1fr 1fr} }
   @media (max-width:560px){ .fform{grid-template-columns:1fr} .fform .span2{grid-column:auto} .ficha-head{flex-wrap:wrap} .bignum{font-size:56px} }
   .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--ground);font-weight:600;padding:10px 16px;border-radius:10px;z-index:10;max-width:calc(100% - 32px)}
@@ -247,7 +199,6 @@
     .log{max-height:260px}
     .shotlayout{grid-template-columns:1fr}
     .view{height:auto}
-    .trainlayout{grid-template-columns:1fr}
   }
   @media (max-width:560px){
     .board{grid-template-columns:1fr 1fr;padding:8px 12px}

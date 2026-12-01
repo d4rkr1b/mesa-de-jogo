@@ -13,7 +13,7 @@ export default defineConfig({
       manifest: {
         name: 'Mesa de Jogo',
         short_name: 'Mesa de Jogo',
-        description: 'Estatísticas de jogo e treino de basket.',
+        description: 'Estatísticas de jogo de basket.',
         lang: 'pt-PT',
         display: 'standalone',
         orientation: 'any',

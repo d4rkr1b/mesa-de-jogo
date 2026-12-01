@@ -1,4 +1,4 @@
-import { db, P, UI, app, save, game, activeR, short, surname } from '../state.js';
+import { db, P, UI, app, save, game, activeR, short, surname, inTeam } from '../state.js';
 import { $, uid, toast, fmtClock, qLabel } from '../util.js';
 import { zone, ZONES, isThree, courtLines, mark } from '../court.js';
 
@@ -27,7 +27,8 @@ function renderRoster(g, st) {
     </button>`;
   };
   const inList = on.map(id => P[id]).filter(Boolean).sort((a, b) => a.num - b.num);
-  const bench = activeR().filter(p => !on.includes(p.id)).sort((a, b) => a.num - b.num);
+  // banco: só as atletas da equipa deste jogo
+  const bench = activeR().filter(p => inTeam(p, g.comp) && !on.includes(p.id)).sort((a, b) => a.num - b.num);
   $('roster').innerHTML = `<div class="rgroup">Em campo · ${inList.length}/5</div>${inList.map(item).join('')}<div class="rgroup">Banco</div>${bench.map(item).join('')}`;
   $('subCtl').innerHTML = UI.subMode
     ? `<span style="display:flex;gap:4px"><button class="btn-sm" data-sub="cancel">Cancelar</button><button class="btn-sm go" data-sub="ok" ${UI.draft.length === 5 ? '' : 'disabled'}>OK ${UI.draft.length}/5</button></span>`

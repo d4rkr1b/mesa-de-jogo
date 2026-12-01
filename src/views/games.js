@@ -1,11 +1,11 @@
-import { db, P, UI, app, save, activeR, surname, replaceAll } from '../state.js';
+import { db, P, UI, app, save, activeR, surname, replaceAll, TEAMS, inTeam } from '../state.js';
 import { $, esc, uid, toast, fmtDate, today, pct, confirmTap, isConfirming } from '../util.js';
 import { compute, efg, ts } from '../stats.js';
-import { sampleRoster, sampleGames, sampleTraining } from '../sample.js';
+import { sampleRoster, sampleGames } from '../sample.js';
 import { startEmpty } from './athletes.js';
 import * as sync from '../sync.js';
 
-const COMPS = ['Sub18', 'Sub22', 'Seniores Femininas'];
+const COMPS = TEAMS;
 const scoreOf = g => { const st = compute(g.events); return { us: st.team.pts, them: st.opp, st }; };
 
 export function render() {
@@ -17,10 +17,10 @@ export function render() {
 function welcome() {
   return `<div class="welcome">
     <h1>Mesa de Jogo</h1>
-    <p>Estatísticas de jogo ao vivo, exercícios de lançamento e fichas das atletas. Tudo fica guardado neste dispositivo e funciona sem internet no pavilhão.</p>
+    <p>Estatísticas de jogo ao vivo e fichas das atletas. Tudo fica guardado neste dispositivo e funciona sem internet no pavilhão.</p>
     <div class="choices">
-      <button class="choice primary" data-g="start-empty"><b>Começar a sério</b><span>Começa vazia. Adicionas o plantel e ficam já criados os exercícios 12/13/14, Séries de 10 e 8+6.</span></button>
-      <button class="choice" data-g="start-sample"><b>Experimentar com exemplos</b><span>Plantel, 3 jogos e 6 semanas de treinos inventados. Podes apagá-los depois em Atletas → Conta e dados.</span></button>
+      <button class="choice primary" data-g="start-empty"><b>Começar a sério</b><span>Começa vazia. Adicionas as atletas de cada equipa e começas a registar jogos.</span></button>
+      <button class="choice" data-g="start-sample"><b>Experimentar com exemplos</b><span>Plantel e 3 jogos inventados. Podes apagá-los depois em Atletas → Conta e dados.</span></button>
     </div>
     ${sync.configured ? '<button class="choice" data-g="start-login"><b>Já tenho conta</b><span>Entra com o teu email para trazer os dados que já estão na nuvem (por exemplo, os do iPad).</span></button>' : ''}
   </div>`;
@@ -28,7 +28,7 @@ function welcome() {
 
 function newGameForm() {
   const d = UI.games.draft;
-  const players = activeR().slice().sort((a, b) => a.num - b.num);
+  const players = activeR().filter(p => inTeam(p, d.comp)).sort((a, b) => a.num - b.num);
   const chips = players.map(p => `<button class="chip" data-g="starter" data-v="${p.id}" aria-pressed="${d.starters.includes(p.id)}"><b>${p.num}</b><small>${esc(surname(p))}${p.status && p.status !== 'Disponível' ? ' · ' + esc(p.status.toLowerCase()) : ''}</small></button>`).join('');
   return `<div class="card">
     <div class="rowline"><h2>Novo jogo</h2><button class="btn-sm" data-g="cancel">Cancelar</button></div>
@@ -39,7 +39,7 @@ function newGameForm() {
       <div class="field"><span class="label">Local</span><div class="seg big-seg">${[['1', 'Casa'], ['0', 'Fora']].map(([v, l]) => `<button data-g="home" data-v="${v}" aria-pressed="${String(+d.home) === v}">${l}</button>`).join('')}</div></div>
     </div>
     <div class="label" style="margin:16px 0 6px">Cinco inicial · ${d.starters.length}/5</div>
-    ${players.length ? `<div class="chips startgrid">${chips}</div>` : '<p class="hint">Ainda não há atletas. Adiciona o plantel no separador Atletas.</p>'}
+    ${players.length ? `<div class="chips startgrid">${chips}</div>` : `<p class="hint">Ainda não há atletas na equipa ${esc(d.comp)}. Adiciona-as no separador Atletas.</p>`}
     <div class="btnrow" style="margin-top:14px"><button class="btn-sm go" data-g="create" ${d.starters.length === 5 ? '' : 'disabled'}>Começar jogo</button></div>
   </div>`;
 }
@@ -107,14 +107,14 @@ export function init() {
     if (a === 'start-empty') { startEmpty(); UI.view = 'atl'; toast('Começa por adicionar as atletas do plantel'); }
     else if (a === 'start-login') { startEmpty(); UI.view = 'atl'; Object.assign(UI.atl, { sub: 'dados', editing: null }); }
     else if (a === 'start-sample') {
-      replaceAll({ roster: sampleRoster(), games: sampleGames(), training: sampleTraining(), meta: { started: true, sample: true, currentGameId: 'g3' } });
+      replaceAll({ roster: sampleRoster(), games: sampleGames(), meta: { started: true, sample: true, currentGameId: 'g3' } });
     }
     else if (a === 'new') {
       if (!activeR().length) { UI.view = 'atl'; toast('Adiciona primeiro as atletas do plantel'); }
       else { G.creating = true; G.draft = { date: today(), opponent: '', comp: (db.games[db.games.length - 1] || {}).comp || 'Sub22', home: true, starters: [] }; }
     }
     else if (a === 'cancel') G.creating = false;
-    else if (a === 'comp') G.draft.comp = v;
+    else if (a === 'comp') { G.draft.comp = v; G.draft.starters = G.draft.starters.filter(id => inTeam(P[id], v)); }
     else if (a === 'home') G.draft.home = v === '1';
     else if (a === 'starter') {
       const s = G.draft.starters, i = s.indexOf(v);

@@ -1,10 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
 import { get, set, del } from 'idb-keyval';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { db, app, changes, refreshP, saveAll } from './state.js';
+import { db, app, changes, refreshP, saveAll, migrate } from './state.js';
 
 /*
- * Sincronização por documentos: 'roster', 'training' e um 'game:<id>' por jogo.
+ * Sincronização por documentos: 'roster' e um 'game:<id>' por jogo.
+ * (O documento 'training' das versões antigas fica na nuvem tal como está: já não é lido nem enviado.)
  * Guarda a impressão digital (hash) do último estado sincronizado de cada documento.
  * Diferente localmente = alteração local por enviar; diferente no servidor = alteração remota por aplicar.
  * Se os dois mudaram, ganha a alteração mais recente (hora local da gravação vs hora do servidor).
@@ -38,7 +39,7 @@ function hash(v) {
 }
 
 function localDocs() {
-  const docs = { roster: db.roster, training: db.training };
+  const docs = { roster: db.roster };
   db.games.forEach(g => { docs['game:' + g.id] = g; });
   return docs;
 }
@@ -46,7 +47,6 @@ const coarse = key => key.startsWith('game:') ? 'games' : key;
 
 function apply(row) {
   if (row.key === 'roster') db.roster = row.data;
-  else if (row.key === 'training') db.training = row.data;
   else if (row.key.startsWith('game:')) {
     const id = row.key.slice(5), i = db.games.findIndex(g => g.id === id);
     if (row.deleted) { if (i >= 0) db.games.splice(i, 1); }
@@ -70,7 +70,7 @@ export async function syncNow() {
 
     if (db.meta.sample && rows.some(r => !r.deleted)) {
       // dados de exemplo neste dispositivo e dados reais na nuvem: ficam os da nuvem
-      db.roster = []; db.games = []; db.training = { exercises: [], series: [], goals: {}, team: {} };
+      db.roster = []; db.games = [];
       Object.assign(db.meta, { sample: false, started: true, currentGameId: null });
       S.hashes = {}; changed = true;
     }
@@ -93,6 +93,7 @@ export async function syncNow() {
     }
     S.lastPull = maxAt;
     if (changed) {
+      migrate();   // um dispositivo com a versão antiga pode ainda enviar jogos com o escalão antigo
       refreshP();
       if (!db.meta.started && (db.roster.length || db.games.length)) db.meta.started = true;
       if (db.meta.currentGameId && !db.games.some(g => g.id === db.meta.currentGameId)) db.meta.currentGameId = null;

@@ -2,7 +2,7 @@
   "name": "mesa-de-jogo",
   "version": "0.1.0",
   "private": true,
-  "description": "Estatísticas de jogo e treino de basket, feita para o iPad.",
+  "description": "Estatísticas de jogo de basket, feita para o iPad.",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
