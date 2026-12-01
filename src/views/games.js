@@ -5,7 +5,7 @@ import { sampleRoster, sampleGames, sampleTraining } from '../sample.js';
 import { startEmpty } from './athletes.js';
 import * as sync from '../sync.js';
 
-const COMPS = ['Sub18', 'Sub22'];
+const COMPS = ['Sub18', 'Sub22', 'Seniores Femininas'];
 const scoreOf = g => { const st = compute(g.events); return { us: st.team.pts, them: st.opp, st }; };
 
 export function render() {

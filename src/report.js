@@ -4,6 +4,8 @@ import { db, P, short } from './state.js';
 import { compute, efg, ts, poss, insights, playedIn } from './stats.js';
 import { zone, ZONES } from './court.js';
 import { pct, sgn, qLabel } from './util.js';
+// emblema do clube, embutido no código para o relatório funcionar sem internet
+import LOGO from './assets/logo-clube.png?inline';
 
 /* Relatório de jogo em A4, desenhado em vetorial (texto e campo nítidos em qualquer zoom). */
 
@@ -17,16 +19,20 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
 const clean = s => String(s).replace(/−/g, '-').replace(/→/g, '->').replace(/[✓✗]/g, '');
 const longDate = s => { const [y, m, d] = s.split('-'); return `${+d} de ${MESES[+m - 1]} de ${y}`; };
 const num = id => P[id] ? P[id].num : '?';
+const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export function buildReport(g) {
   const st = compute(g.events), t = st.team;
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  doc.setProperties({ title: `Relatório · ${g.comp} vs ${g.opponent} · ${g.date}`, creator: 'Mesa de Jogo' });
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  doc.setProperties({ title: `Relatório · ${g.comp} vs ${g.opponent} · ${g.date}` });
   const fill = c => doc.setFillColor(...c), stroke = c => doc.setDrawColor(...c), color = c => doc.setTextColor(...c);
   const text = (s, x, y, o = {}) => {
     doc.setFont('helvetica', o.bold ? 'bold' : 'normal'); doc.setFontSize(o.size || 10); color(o.color || C.ink);
     doc.text(clean(s), x, y, { align: o.align || 'left', baseline: o.baseline || 'alphabetic', maxWidth: o.maxWidth });
   };
+  const widthOf = (s, size, bold) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); return doc.getTextWidth(clean(s)); };
+  // tamanho de letra que faz o texto caber em maxW (nunca maior do que size)
+  const fitSize = (s, maxW, size, bold = true) => Math.min(size, size * maxW / widthOf(s, size, bold));
   const section = (title, y) => { text(title.toUpperCase(), M, y, { size: 8.5, bold: true, color: C.mute }); stroke(C.line); doc.setLineWidth(.3); doc.line(M, y + 2, W - M, y + 2); return y + 7; };
   const tableBase = {
     theme: 'plain', margin: { left: M, right: M },
@@ -48,19 +54,29 @@ export function buildReport(g) {
   fill(C.ink); doc.rect(0, 0, W, 40, 'F');
   text('RELATÓRIO DE JOGO', M, 11, { size: 8, bold: true, color: C.accent });
   text(`${longDate(g.date)} · ${g.home ? 'Casa' : 'Fora'} · ${g.comp}`, W - M, 11, { size: 8, color: [190, 195, 204], align: 'right' });
-  text(g.comp, M, 27, { size: 20, bold: true, color: C.white });
-  text(`${us} – ${them}`, W / 2, 28, { size: 26, bold: true, color: C.white, align: 'center' });
-  text(g.opponent, W - M, 27, { size: 20, bold: true, color: C.white, align: 'right', maxWidth: 70 });
+  // emblema num círculo branco (as partes brancas da bandeira são transparentes)
+  const LR = 8.5, lx = M + LR, ly = 24.5, ls = 13.4;
+  fill(C.white); doc.circle(lx, ly, LR, 'F');
+  doc.addImage(LOGO, 'PNG', lx - ls / 2, ly - ls / 2, ls, ls, 'logo', 'FAST');   // comprimido: sem isto só o emblema ocupa ~600 KB no PDF
+  // nomes compridos (ex.: Seniores Femininas) encolhem até 11 pt para não tocar no resultado; se ainda assim não couberem, partem em duas linhas
+  const score = `${us} – ${them}`, nameX = M + 2 * LR + 3.5, half = widthOf(score, 26, true) / 2 + 7;
+  const teamName = (s, x, maxW, align) => text(s, x, 27, { size: Math.max(11, fitSize(s, maxW, 20)), bold: true, color: C.white, align, maxWidth: maxW });
+  teamName(g.comp, nameX, W / 2 - half - nameX, 'left');
+  text(score, W / 2, 28, { size: 26, bold: true, color: C.white, align: 'center' });
+  teamName(g.opponent, W - M, W - M - (W / 2 + half), 'right');
   text(result, W / 2, 35, { size: 9, bold: true, color: !fin ? C.accent : us >= them ? [110, 210, 150] : [240, 120, 120], align: 'center' });
 
   let y = 50;
   y = section('Parciais', y);
   const qs = Object.keys(st.qs).map(Number).sort((a, b) => a - b);
+  // tabela centrada; a 1.ª coluna alarga para nomes compridos
+  const nameW = Math.min(60, Math.max(26, ...[g.comp, g.opponent].map(s => widthOf(s, 8, true) + 3.5)));
+  const partW = nameW + 16 * (qs.length + 1), partM = (W - partW) / 2;
   table({
-    ...tableBase, startY: y, tableWidth: 26 + 16 * (qs.length + 1),
+    ...tableBase, startY: y, tableWidth: partW, margin: { left: partM, right: partM },
     head: [['', ...qs.map(qLabel), 'Total']],
     body: [[g.comp, ...qs.map(q => st.qs[q].us), us], [clean(g.opponent), ...qs.map(q => st.qs[q].them), them]],
-    columnStyles: { 0: { halign: 'left', fontStyle: 'bold', cellWidth: 26 } }
+    columnStyles: { 0: { halign: 'left', fontStyle: 'bold', cellWidth: nameW } }
   });
   y = doc.lastAutoTable.finalY + 8;
 
@@ -159,7 +175,7 @@ export function buildReport(g) {
   const zy = doc.lastAutoTable.finalY + 5;
   text('Pts/lanç. compara zonas com valores diferentes: um triplo a 33% vale o mesmo que um lançamento de 2 a 50%.', M + cw + 8, zy, { size: 7, color: C.mute, maxWidth: W - 2 * M - cw - 8 });
 
-  y = Math.max(courtBottom + 10, zy + 12);
+  y = Math.max(courtBottom + 17, zy + 12);
   y = section('Lançamentos por jogadora', y);
   const zcell = (list, k) => { const l = list.filter(e => zone(e.x, e.y) === k), m = l.filter(e => e.made).length; return l.length ? `${m}/${l.length}` : '–'; };
   const shooters = players.filter(p => shots.some(e => e.p === p.id));
@@ -170,7 +186,7 @@ export function buildReport(g) {
     columnStyles: { 0: { halign: 'left', fontStyle: 'bold', cellWidth: 7 }, 1: { halign: 'left' } },
     didParseCell: d => { if (d.section === 'body' && d.row.index % 2 === 1) d.cell.styles.fillColor = C.soft; }
   }, [0, 1]);
-  y = doc.lastAutoTable.finalY + 8;
+  y = doc.lastAutoTable.finalY + 12;
 
   const lu = st.lineups.filter(l => l.for || l.against || l.poss > 0).sort((a, b) => (b.for - b.against) - (a.for - a.against));
   if (lu.length) {
@@ -178,21 +194,23 @@ export function buildReport(g) {
     y = section('Quintetos', y);
     table({
       ...tableBase, startY: y,
-      head: [['Quinteto', 'Jogadoras', 'Marcados', 'Sofridos', '+/-', 'Posses (est.)', 'Pts/posse']],
+      head: [['Quinteto', 'Jogadoras', 'Marcados', 'Sofridos', '+/-', 'Posses (est.)', 'PPP']],
       body: lu.slice(0, 10).map(l => { const d = l.for - l.against; return [l.on.map(num).join(' · '), clean(l.on.map(i => P[i] ? short(P[i]).split(' ').pop() : '').join(', ')), l.for, l.against, sgn(d), Math.max(0, Math.round(l.poss)), l.poss >= 1 ? (l.for / l.poss).toFixed(2) : '–']; }),
       columnStyles: { 0: { halign: 'left', fontStyle: 'bold' }, 1: { halign: 'left', textColor: C.mute } },
       didParseCell: d => { if (d.section === 'body' && d.column.index === 4) { const v = +String(d.cell.raw).replace('+', ''); d.cell.styles.textColor = v > 0 ? C.made : v < 0 ? C.miss : C.ink; } }
     }, [0, 1]);
   }
 
-  /* rodapé */
-  const pages = doc.getNumberOfPages(), stamp = new Date().toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  /* rodapé: número de página em todas; explicação do PPP só na última */
+  const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i);
-    text(`Mesa de Jogo · gerado em ${stamp}`, M, H - 8, { size: 7, color: C.mute });
     text(`${i}/${pages}`, W - M, H - 8, { size: 7, color: C.mute, align: 'right' });
   }
+  const ppp = 'PPP (pontos por posse)';
+  text(ppp, M, H - 8, { size: 7, bold: true, color: C.mute });
+  text(' = pontos marcados ÷ posses (est.), sendo posses = lanç. campo tent. + 0,44×lances livres tent. – ressaltos of. + perdas de bola',
+    M + widthOf(ppp, 7, true), H - 8, { size: 7, color: C.mute });
 
-  const slug = g.opponent.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  return { blob: doc.output('blob'), name: `relatorio-${g.date}-${g.comp.toLowerCase()}-vs-${slug || 'adversario'}.pdf` };
+  return { blob: doc.output('blob'), name: `relatorio-${g.date}-${slug(g.comp)}-vs-${slug(g.opponent) || 'adversario'}.pdf` };
 }
