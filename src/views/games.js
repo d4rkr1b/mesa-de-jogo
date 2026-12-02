@@ -168,6 +168,10 @@ function season() {
   const shoot = { pts: sum(full, 'pts'), fgm: sum(full, 'fgm'), fga: sum(full, 'fga'), tpm: sum(full, 'tpm'), tpa: sum(full, 'tpa'), fta: sum(full, 'fta') };
   const against = fin.reduce((s, x) => s + x.them, 0);
   const base = nf < fin.length ? ` · ${nf} ${nf === 1 ? 'jogo' : 'jogos'} com registo` : '';
+  // 2.ª oportunidade sofrida: só os jogos em que se registaram os ressaltos ofensivos do adversário
+  const tracked = full.filter(x => x.st.oppReb), nt = tracked.length;
+  const scUs = full.reduce((s, x) => s + x.st.sc.us, 0), scThem = tracked.reduce((s, x) => s + x.st.sc.them, 0);
+  const baseT = nt < fin.length ? ` · ${nt} ${nt === 1 ? 'jogo' : 'jogos'} com RO do adversário` : '';
   const scorers = {};
   fin.forEach(x => Object.entries(x.st.pl).forEach(([id, s]) => { if (s.pts) scorers[id] = (scorers[id] || 0) + s.pts; }));
   const top = Object.entries(scorers).filter(([id]) => P[id]).sort((a, b) => b[1] - a[1])[0];
@@ -182,6 +186,8 @@ function season() {
       <div class="tile"><div class="v">${efg(shoot)}</div><div class="k">eFG% · TS% ${ts(shoot)}${base}</div></div>
       <div class="tile"><div class="v">${pct(shoot.tpm, shoot.tpa)}</div><div class="k">Triplos (${shoot.tpm}/${shoot.tpa})${base}</div></div>
       <div class="tile"><div class="v">${nf ? (sum(full, 'tov') / nf).toFixed(1) : '–'}</div><div class="k">Perdas de bola por jogo${base}</div></div>
+      <div class="tile"><div class="v">${nf ? (scUs / nf).toFixed(1) : '–'}</div><div class="k">Pontos de 2.ª oportunidade por jogo${base}</div></div>
+      ${nt ? `<div class="tile"><div class="v">${(scThem / nt).toFixed(1)}</div><div class="k">Pontos de 2.ª oportunidade sofridos por jogo${baseT}</div></div>` : ''}
       ${top ? `<div class="tile"><div class="v">${(top[1] / n).toFixed(1)}</div><div class="k">Melhor marcadora: #${P[top[0]].num} ${esc(surname(P[top[0]]))}</div></div>` : ''}
     </div>` : '<p class="hint">As médias da época aparecem quando terminares o primeiro jogo.</p>'}
   </div>`;
@@ -251,7 +257,7 @@ export function init() {
     else if (a === 'create') {
       const d = G.draft;
       if (!d.opponent.trim()) { toast('Escreve o nome do adversário'); $('gopp').focus(); return; }
-      const g = { id: uid('g'), date: d.date || today(), opponent: d.opponent.trim(), comp: d.comp, home: d.home, status: 'live', events: [], q: 1, clock: 600, onCourt: d.starters.slice() };
+      const g = { id: uid('g'), date: d.date || today(), opponent: d.opponent.trim(), comp: d.comp, home: d.home, status: 'live', events: [], q: 1, clock: 600, onCourt: d.starters.slice(), oppReb: true };
       db.games.push(g); save('games'); G.creating = false;
       openGame(g.id); toast(`Jogo contra ${g.opponent} pronto. Bom jogo!`);
     }

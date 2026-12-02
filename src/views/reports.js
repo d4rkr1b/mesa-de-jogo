@@ -27,12 +27,14 @@ export function renderBox(st) {
       <div class="tile"><div class="v">${Math.round(P0)}</div><div class="k">Posses (estimativa)</div></div>
       <div class="tile"><div class="v">${P0 > 0 ? (t.pts / P0).toFixed(2) : '–'}</div><div class="k">Pontos por posse</div></div>
       <div class="tile"><div class="v">${t.tov}</div><div class="k">Perdas de bola</div></div>
+      <div class="tile"><div class="v">${st.oppReb ? `${st.sc.us}–${st.sc.them}` : st.sc.us}</div><div class="k">Pontos de 2.ª oport.${st.oppReb ? ' (nós–adv.)' : ''}</div></div>
+      ${st.oppReb ? `<div class="tile"><div class="v">${t.orb}–${st.oppOrb}</div><div class="k">Ress. ofensivos (nós–adv.)</div></div>` : ''}
     </div></div>
     <div class="card"><h2>Leitura automática</h2>${ins.length ? `<ul class="insights">${ins.map(i => `<li class="${i.c}">${i.t}</li>`).join('')}</ul>` : '<p class="hint">Aparece quando houver registos.</p>'}</div>
     <div class="card"><h2>Ficha de jogo</h2><div class="tablewrap"><table>
       <thead><tr><th>Jogadora</th><th>PTS</th><th>LC</th><th>LC%</th><th>3P</th><th>LL</th><th>RO</th><th>RD</th><th>RT</th><th>AST</th><th>RB</th><th>DS</th><th>PB</th><th>FP</th><th>+/−</th><th>eFG%</th><th>TS%</th></tr></thead>
       <tbody>${rows}${row('Equipa', t, false, 'tot')}</tbody></table></div>
-      <p class="legend">LC lançamentos de campo · 3P triplos · LL lances livres · RO/RD/RT ressaltos ofensivos/defensivos/total · AST assistências · RB roubos · DS desarmes · PB perdas de bola · FP faltas pessoais · +/− saldo com a jogadora em campo · eFG% = (LC + 0,5×3P) / LCT · TS% = PTS / (2×(LCT + 0,44×LLT))</p>
+      <p class="legend">LC lançamentos de campo · 3P triplos · LL lances livres · RO/RD/RT ressaltos ofensivos/defensivos/total · AST assistências · RB roubos · DS desarmes · PB perdas de bola · FP faltas pessoais · +/− saldo com a jogadora em campo · eFG% = (LC + 0,5×3P) / LCT · TS% = PTS / (2×(LCT + 0,44×LLT)) · Pontos de 2.ª oportunidade: os que entram na mesma posse depois de um ressalto ofensivo</p>
     </div>`;
 }
 

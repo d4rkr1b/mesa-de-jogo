@@ -86,13 +86,14 @@ function renderPanel(g) {
         <button class="act" data-act="opp" data-v="1"><b>+1</b></button>
         <button class="act" data-act="opp" data-v="2"><b>+2</b></button>
         <button class="act" data-act="opp" data-v="3"><b>+3</b></button>
+        <button class="act" data-act="oorb"><b>RO</b><small>ress. of.</small></button>
         <button class="act" data-act="oppf"><b>F</b><small>falta</small></button>
       </div>`;
   }
   $('panel').innerHTML = h;
 }
 
-const LBL = { orb: 'Ress. ofensivo', drb: 'Ress. defensivo', ast: 'Assistência', stl: 'Roubo', blk: 'Desarme', tov: 'Perda de bola', pf: 'Falta pessoal', oppf: 'Falta adversário', sub: 'Substituição' };
+const LBL = { orb: 'Ress. ofensivo', drb: 'Ress. defensivo', ast: 'Assistência', stl: 'Roubo', blk: 'Desarme', tov: 'Perda de bola', pf: 'Falta pessoal', oppf: 'Falta adversário', oorb: 'Ress. of. adversário', sub: 'Substituição' };
 const numOf = id => P[id] ? '#' + P[id].num : '?';
 
 function renderLog(g) {
@@ -172,6 +173,7 @@ export function init() {
     if (a === 'reb') { if (v && v !== 'opp') push({ t: 'orb', p: v }); UI.pending = null; app.render(); return; }
     if (a === 'opp') { push({ t: 'opp', pts: +v }); app.render(); return; }
     if (a === 'oppf') { push({ t: 'oppf' }); app.render(); return; }
+    if (a === 'oorb') { g.oppReb = true; push({ t: 'oorb' }); app.render(); return; }
     if (a === 'stat') {
       if (!UI.selected || !g.onCourt.includes(UI.selected)) { toast('Escolhe primeiro a jogadora no plantel'); return; }
       if (v === 'ft1' || v === 'ft0') push({ t: 'ft', p: UI.selected, made: v === 'ft1' });

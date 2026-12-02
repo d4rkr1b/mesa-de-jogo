@@ -52,8 +52,9 @@ function genGame(seed, lastQ = 4, lastI = 23) {
       else if (x < .62) add({ t: 'blk', p: pick(on) });
       else if (x < .69) add({ t: 'pf', p: pick(on) });
       else if (x < .72) add({ t: 'oppf' });
-      else if (x < .83) add({ t: 'drb', p: pick(on) });
-      else { const y = r(); add({ t: 'opp', pts: y < .12 ? 1 : y < .78 ? 2 : 3 }); }
+      // ressaltos ofensivos do adversário: usam o x já sorteado, para não mudar o resto do jogo
+      else if (x < .83) { if (x > .815) add({ t: 'oorb' }); add({ t: 'drb', p: pick(on) }); }
+      else { const y = r(); if (x > .97) add({ t: 'oorb' }); add({ t: 'opp', pts: y < .12 ? 1 : y < .78 ? 2 : 3 }); }
     }
   }
   return { events: ev, q: lastQ, clock: lastQ === 4 && lastI === N - 1 ? 0 : clock, onCourt: on.slice() };
@@ -61,7 +62,7 @@ function genGame(seed, lastQ = 4, lastI = 23) {
 
 export function sampleGames() {
   const mk = (id, date, opponent, comp, home, seed, live) => Object.assign(
-    { id, date, opponent, comp, home, status: live ? 'live' : 'final' },
+    { id, date, opponent, comp, home, status: live ? 'live' : 'final', oppReb: true },
     live ? genGame(seed, 3, 13) : genGame(seed)
   );
   // jogo sem vídeo: só o que vem no boletim

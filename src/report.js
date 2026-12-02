@@ -83,18 +83,19 @@ export function buildReport(g) {
   }
 
   // mosaicos, 5 por linha
-  const tw = (W - 2 * M - 4 * 3) / 5, th = 15;
+  const tw = (W - 2 * M - 4 * 3) / 5, th = 13.5, gap = 2.5;
   const drawTiles = tiles => {
     tiles.forEach(([v, k], i) => {
-      const x = M + (i % 5) * (tw + 3), yy = y + Math.floor(i / 5) * (th + 3);
+      const x = M + (i % 5) * (tw + 3), yy = y + Math.floor(i / 5) * (th + gap);
       fill(C.soft); doc.roundedRect(x, yy, tw, th, 1.5, 1.5, 'F');
-      text(v, x + 3, yy + 7.5, { size: 13, bold: true });
-      text(k, x + 3, yy + 12, { size: 6.8, color: C.mute, maxWidth: tw - 5 });
+      text(v, x + 3, yy + 7, { size: 13, bold: true });
+      text(k, x + 3, yy + 11, { size: 6.8, color: C.mute, maxWidth: tw - 5 });
     });
-    y += Math.ceil(tiles.length / 5) * (th + 3) + 6;
+    y += Math.ceil(tiles.length / 5) * (th + gap) + 6;
   };
   const drawInsights = () => {
-    const ins = insights(st);
+    // no PDF, os parciais e os ressaltos do adversário já estão na tabela e nos mosaicos de cima
+    const ins = insights(st).filter(i => !(i.k === 'parts' && qs.length) && !(i.k === 'oppReb' && st.oppReb));
     if (!ins.length) return;
     y = section('Leitura automática', y);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
@@ -139,14 +140,21 @@ export function buildReport(g) {
   const P0 = poss(t);
   drawTiles([
     [efg(t), 'eFG%'], [ts(t), 'TS%'], [String(Math.round(P0)), 'Posses (est.)'], [P0 > 0 ? (t.pts / P0).toFixed(2) : '–', 'Pontos por posse'], [String(t.tov), 'Perdas de bola'],
-    [`${t.fgm}/${t.fga}`, `Lanç. campo · ${pct(t.fgm, t.fga)}`], [`${t.tpm}/${t.tpa}`, `Triplos · ${pct(t.tpm, t.tpa)}`], [`${t.ftm}/${t.fta}`, `Lances livres · ${pct(t.ftm, t.fta)}`], [`${t.orb + t.drb}`, `Ressaltos (${t.orb} of. · ${t.drb} def.)`], [`${t.ast} · ${t.stl}`, 'Assistências · roubos']
+    [`${t.fgm}/${t.fga}`, `Lanç. campo · ${pct(t.fgm, t.fga)}`], [`${t.tpm}/${t.tpa}`, `Triplos · ${pct(t.tpm, t.tpa)}`], [`${t.ftm}/${t.fta}`, `Lances livres · ${pct(t.ftm, t.fta)}`], [`${t.orb + t.drb}`, `Ressaltos (${t.orb} of. · ${t.drb} def.)`], [`${t.ast} · ${t.stl}`, 'Assistências · roubos'],
+    // 2.ª oportunidade: só nos jogos em que se registaram os ressaltos ofensivos do adversário
+    // (nos outros, os pontos de 2.ª oportunidade marcados vêm na leitura automática)
+    ...(st.oppReb ? [
+      [String(st.sc.us), 'Pts de 2.ª oport. marcados'], [String(st.sc.them), 'Pts de 2.ª oport. sofridos'],
+      [String(st.oppOrb), 'Ress. of. do adversário'], [pct(t.drb, t.drb + st.oppOrb), `Ress. defensivos · ${t.drb} de ${t.drb + st.oppOrb}`]
+    ] : [])
   ]);
   drawInsights();
 
   y = section('Ficha de jogo', y);
   const line = s => [s.pts, `${s.fgm}/${s.fga}`, pct(s.fgm, s.fga), `${s.tpm}/${s.tpa}`, `${s.ftm}/${s.fta}`, s.orb, s.drb, s.orb + s.drb, s.ast, s.stl, s.blk, s.tov, s.pf];
   table({
-    ...tableBase, startY: y,
+    // linhas um pouco mais baixas, para caberem 12 jogadoras na 1.ª página
+    ...tableBase, startY: y, styles: { ...tableBase.styles, cellPadding: { top: 1.25, bottom: 1.25, left: 1.4, right: 1.4 } },
     head: [['#', 'Jogadora', 'PTS', 'LC', 'LC%', '3P', 'LL', 'RO', 'RD', 'RT', 'AST', 'RB', 'DS', 'PB', 'FP', '+/-', 'eFG%']],
     body: players.map(p => { const s = st.pl[p.id]; return [p.num, clean(p.name), ...line(s), sgn(s.pm), efg(s)]; }),
     foot: [['', 'Equipa', ...line(t), '', efg(t)]],
@@ -154,7 +162,7 @@ export function buildReport(g) {
     didParseCell: pmColor(15)
   }, [0, 1]);
   y = doc.lastAutoTable.finalY + 4;
-  text('LC lançamentos de campo · 3P triplos · LL lances livres · RO/RD/RT ressaltos · AST assistências · RB roubos · DS desarmes · PB perdas de bola · FP faltas pessoais · +/- saldo em campo · eFG% = (LC + 0,5×3P) / LCT · TS% = PTS / (2×(LCT + 0,44×LLT))', M, y + 2, { size: 6.5, color: C.mute, maxWidth: W - 2 * M });
+  text('LC lançamentos de campo · 3P triplos · LL lances livres · RO/RD/RT ressaltos · AST assistências · RB roubos · DS desarmes · PB perdas de bola · FP faltas pessoais · +/- saldo em campo · eFG% = (LC + 0,5×3P) / LCT · TS% = PTS / (2×(LCT + 0,44×LLT)) · 2.ª oportunidade: pontos na mesma posse depois de um ressalto ofensivo', M, y + 2, { size: 6.5, color: C.mute, maxWidth: W - 2 * M });
 
   /* ---------- página 2 ---------- */
   doc.addPage();

@@ -111,7 +111,7 @@
   .chip.wide{flex:1 1 auto}
   .flowtitle{font-family:var(--display);font-weight:600;font-size:20px}
   .flowtitle span{color:var(--mute);font-weight:500}
-  .opp{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .opp{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
   .opp .act b{color:var(--ink)}
   .divider{height:1px;background:var(--line)}
   .log{flex:1;min-height:0;overflow:auto;padding:0 12px 10px;display:flex;flex-direction:column}
@@ -206,7 +206,7 @@
   @media (max-width:960px){
     .app{height:auto;min-height:100%}
     main{flex:none}
-    .live{grid-template-columns:1fr;height:auto}
+    .live{grid-template-columns:minmax(0,1fr);height:auto}
     .col{overflow:visible}
     .rlist{flex-direction:row;overflow-x:auto;padding-bottom:12px}
     .rgroup{display:none}

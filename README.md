@@ -2,6 +2,8 @@
 
 App para o iPad (e web) com estatísticas de jogo de basket: registo de jogo ao vivo, mapa de lançamentos, ficha de jogo, quintetos, relatório em PDF e fichas das atletas, divididas por equipas (Sub18, Sub22, Seniores).
 
+No registo ao vivo, o botão **RO** da linha Adversário guarda os ressaltos ofensivos da equipa adversária. Os **pontos de 2.ª oportunidade** são calculados sozinhos: são os que entram na mesma posse depois de um ressalto ofensivo (cesto de 2 ou 3, ou lances livres), para nós e para o adversário. Os jogos registados antes deste botão não têm os ressaltos ofensivos do adversário e ficam de fora dessas contas.
+
 Os jogos sem vídeo podem ser guardados **só com o boletim** (lançamentos de 2 e triplos marcados, lances livres, faltas e +/− de cada atleta). Contam para os pontos, lances livres, faltas e +/−; as percentagens de lançamento, ressaltos, assistências, perdas e quintetos usam só os jogos com registo ao vivo.
 
 Funciona sem internet e instala-se no ecrã principal do iPad. Os dados ficam guardados no dispositivo (IndexedDB). A página **Atletas → Cópia de segurança** exporta e importa tudo num ficheiro `.json`.
