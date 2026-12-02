@@ -64,7 +64,16 @@ export function sampleGames() {
     { id, date, opponent, comp, home, status: live ? 'live' : 'final' },
     live ? genGame(seed, 3, 13) : genGame(seed)
   );
+  // jogo sem vídeo: só o que vem no boletim
+  const L = (p2, p3, ftm, fta, pf, pm) => ({ p2, p3, ftm, fta, pf, pm });
+  const boletim = {
+    id: 'g0', date: '2026-08-29', opponent: 'Exemplo D', comp: 'Sub22', home: false, status: 'final', kind: 'boletim',
+    box: { p4: L(2, 1, 2, 2, 2, 6), p7: L(3, 3, 1, 2, 1, 10), p10: L(2, 1, 0, 0, 3, 4), p12: L(4, 0, 3, 6, 4, 8), p15: L(1, 0, 2, 4, 2, -1), p5: L(1, 0, 0, 0, 1, -3), p11: L(2, 0, 1, 2, 2, 2), p8: L(0, 0, 0, 0, 0, 3), p9: L(0, 1, 0, 0, 1, 1) },
+    opp: 51, parts: [{ us: 14, them: 12 }, { us: 12, them: 15 }, { us: 16, them: 11 }, { us: 15, them: 13 }],
+    events: [], q: 4, clock: 0, onCourt: []
+  };
   return [
+    boletim,
     mk('g1', '2026-09-05', 'Exemplo A', 'Sub22', true, 11),
     mk('g2', '2026-09-12', 'Exemplo B', 'Sub22', false, 29),
     mk('g3', '2026-09-16', 'Exemplo C', 'Sub22', true, 18, true)

@@ -35,7 +35,33 @@ export function compute(events) {
 export const efg = s => s.fga ? Math.round(100 * (s.fgm + .5 * s.tpm) / s.fga) + '%' : '–';
 export const ts = s => (s.fga + s.fta) ? Math.round(100 * s.pts / (2 * (s.fga + .44 * s.fta))) + '%' : '–';
 export const poss = s => s.fga - s.orb + s.tov + .44 * s.fta;
-export const playedIn = (g, pid) => g.events.some(e => e.on && e.on.includes(pid)) || g.onCourt.includes(pid);
+/* Jogo só com boletim (sem vídeo): g.kind === 'boletim'.
+   g.box = { idAtleta: { p2, p3, ftm, fta, pf, pm } } (lançamentos de 2 e triplos marcados, LL marcados/tentados, faltas, +/−),
+   g.opp = pontos do adversário, g.parts = [{ us, them }] parciais por período (opcional).
+   Não há tentativas de campo, ressaltos, assistências, perdas nem quintetos: ficam a 0 aqui,
+   e quem faz médias tem de usar só os jogos que os têm (ver isBox). */
+export const isBox = g => !!g && g.kind === 'boletim';
+const n0 = v => (v == null || v === '' || isNaN(+v)) ? 0 : +v;
+export const boxPts = b => 2 * n0(b.p2) + 3 * n0(b.p3) + n0(b.ftm);
+
+function fromBox(g) {
+  const pl = {};
+  db.roster.forEach(p => { pl[p.id] = blank(); });
+  const team = blank();
+  Object.entries(g.box || {}).forEach(([id, b]) => {
+    const s = pl[id] || (pl[id] = blank());
+    const v = { pts: boxPts(b), fgm: n0(b.p2) + n0(b.p3), tpm: n0(b.p3), ftm: n0(b.ftm), fta: n0(b.fta), pf: n0(b.pf), pm: n0(b.pm) };
+    Object.keys(v).forEach(k => { s[k] += v[k]; team[k] += v[k]; });
+  });
+  const opp = n0(g.opp);
+  team.pm = team.pts - opp;
+  const qs = {};
+  (g.parts || []).forEach((p, i) => { if (p && (p.us != null || p.them != null)) qs[i + 1] = { us: n0(p.us), them: n0(p.them), tov: 0 }; });
+  return { pl, team, opp, qs, lineups: [], oppPf: {}, box: true };
+}
+
+export const stats = g => isBox(g) ? fromBox(g) : compute(g.events);
+export const playedIn = (g, pid) => isBox(g) ? !!(g.box && g.box[pid]) : g.events.some(e => e.on && e.on.includes(pid)) || g.onCourt.includes(pid);
 
 export function insights(st) {
   const out = [], t = st.team;
@@ -44,17 +70,23 @@ export function insights(st) {
     out.push({ c: '', t: 'Parciais: ' + qk.map(q => `${qLabel(q)} ${st.qs[q].us}–${st.qs[q].them}`).join(' · ') });
     const worst = qk.reduce((a, q) => (st.qs[q].us - st.qs[q].them) < (st.qs[a].us - st.qs[a].them) ? q : a, qk[0]);
     const d = st.qs[worst].us - st.qs[worst].them;
-    if (d < 0) out.push({ c: 'bad', t: `O ${qLabel(worst)} período foi o pior (${sgn(d)}), com ${st.qs[worst].tov} perdas de bola nesse período.` });
+    if (d < 0) out.push({ c: 'bad', t: `O ${qLabel(worst)} período foi o pior (${sgn(d)})` + (st.box ? '.' : `, com ${st.qs[worst].tov} perdas de bola nesse período.`) });
   }
   if (t.fga) {
     const miss = t.fga - t.fgm;
     out.push({ c: t.tpa && t.tpm / t.tpa >= .35 ? 'good' : 'warn', t: `Triplos ${t.tpm}/${t.tpa} (${pct(t.tpm, t.tpa)}). eFG% da equipa: ${efg(t)}; TS%: ${ts(t)}.` });
     out.push({ c: miss && t.orb / miss >= .3 ? 'good' : 'warn', t: `Ressaltos ofensivos: ${t.orb} em ${miss} lançamentos falhados (${pct(t.orb, miss)} de segundas oportunidades).` });
   }
-  const p0 = poss(t);
+  const p0 = st.box ? 0 : poss(t);
   if (p0 > 0) out.push({ c: t.tov / p0 > .18 ? 'bad' : '', t: `${t.tov} perdas de bola em ~${Math.round(p0)} posses (${pct(t.tov, p0)}). Pontos por posse: ${(t.pts / p0).toFixed(2)}.` });
   const top = db.roster.map(p => [p, st.pl[p.id]]).filter(x => x[1]).sort((a, b) => b[1].pts - a[1].pts)[0];
-  if (top && top[1].pts) out.push({ c: 'good', t: `Melhor marcadora: #${top[0].num} ${top[0].name}, ${top[1].pts} pts (${top[1].fgm}/${top[1].fga} LC, TS% ${ts(top[1])}).` });
+  if (top && top[1].pts) {
+    const s = top[1], det = st.box
+      ? `${s.fgm - s.tpm} de 2, ${s.tpm} triplo${s.tpm === 1 ? '' : 's'}, LL ${s.ftm}/${s.fta}`
+      : `${s.fgm}/${s.fga} LC, TS% ${ts(s)}`;
+    out.push({ c: 'good', t: `Melhor marcadora: #${top[0].num} ${top[0].name}, ${s.pts} pts (${det}).` });
+  }
+  if (st.box && t.fta) out.push({ c: t.ftm / t.fta >= .7 ? 'good' : 'warn', t: `Lances livres da equipa: ${t.ftm}/${t.fta} (${pct(t.ftm, t.fta)}).` });
   const foul = db.roster.filter(p => st.pl[p.id] && st.pl[p.id].pf >= 3).map(p => `#${p.num} ${short(p)} (${st.pl[p.id].pf})`);
   if (foul.length) out.push({ c: 'warn', t: `Atenção às faltas: ${foul.join(', ')}.` });
   const lu = st.lineups.filter(l => l.poss >= 4).sort((a, b) => (b.for - b.against) - (a.for - a.against));

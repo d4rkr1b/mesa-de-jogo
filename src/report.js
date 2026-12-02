@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { autoTable } from 'jspdf-autotable';
 import { db, P, short } from './state.js';
-import { compute, efg, ts, poss, insights, playedIn } from './stats.js';
+import { stats, isBox, efg, ts, poss, insights, playedIn } from './stats.js';
 import { zone, ZONES } from './court.js';
 import { pct, sgn, qLabel } from './util.js';
 // emblema do clube, embutido no código para o relatório funcionar sem internet
@@ -22,7 +22,7 @@ const num = id => P[id] ? P[id].num : '?';
 const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export function buildReport(g) {
-  const st = compute(g.events), t = st.team;
+  const st = stats(g), t = st.team, box = isBox(g);
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   doc.setProperties({ title: `Relatório · ${g.comp} vs ${g.opponent} · ${g.date}` });
   const fill = c => doc.setFillColor(...c), stroke = c => doc.setDrawColor(...c), color = c => doc.setTextColor(...c);
@@ -67,36 +67,35 @@ export function buildReport(g) {
   text(result, W / 2, 35, { size: 9, bold: true, color: !fin ? C.accent : us >= them ? [110, 210, 150] : [240, 120, 120], align: 'center' });
 
   let y = 50;
-  y = section('Parciais', y);
   const qs = Object.keys(st.qs).map(Number).sort((a, b) => a - b);
-  // tabela centrada; a 1.ª coluna alarga para nomes compridos
-  const nameW = Math.min(60, Math.max(26, ...[g.comp, g.opponent].map(s => widthOf(s, 8, true) + 3.5)));
-  const partW = nameW + 16 * (qs.length + 1), partM = (W - partW) / 2;
-  table({
-    ...tableBase, startY: y, tableWidth: partW, margin: { left: partM, right: partM },
-    head: [['', ...qs.map(qLabel), 'Total']],
-    body: [[g.comp, ...qs.map(q => st.qs[q].us), us], [clean(g.opponent), ...qs.map(q => st.qs[q].them), them]],
-    columnStyles: { 0: { halign: 'left', fontStyle: 'bold', cellWidth: nameW } }
-  });
-  y = doc.lastAutoTable.finalY + 8;
+  if (qs.length) {
+    y = section('Parciais', y);
+    // tabela centrada; a 1.ª coluna alarga para nomes compridos
+    const nameW = Math.min(60, Math.max(26, ...[g.comp, g.opponent].map(s => widthOf(s, 8, true) + 3.5)));
+    const partW = nameW + 16 * (qs.length + 1), partM = (W - partW) / 2;
+    table({
+      ...tableBase, startY: y, tableWidth: partW, margin: { left: partM, right: partM },
+      head: [['', ...qs.map(qLabel), 'Total']],
+      body: [[g.comp, ...qs.map(q => st.qs[q].us), us], [clean(g.opponent), ...qs.map(q => st.qs[q].them), them]],
+      columnStyles: { 0: { halign: 'left', fontStyle: 'bold', cellWidth: nameW } }
+    });
+    y = doc.lastAutoTable.finalY + 8;
+  }
 
-  y = section('Equipa', y);
-  const P0 = poss(t);
-  const tiles = [
-    [efg(t), 'eFG%'], [ts(t), 'TS%'], [String(Math.round(P0)), 'Posses (est.)'], [P0 > 0 ? (t.pts / P0).toFixed(2) : '–', 'Pontos por posse'], [String(t.tov), 'Perdas de bola'],
-    [`${t.fgm}/${t.fga}`, `Lanç. campo · ${pct(t.fgm, t.fga)}`], [`${t.tpm}/${t.tpa}`, `Triplos · ${pct(t.tpm, t.tpa)}`], [`${t.ftm}/${t.fta}`, `Lances livres · ${pct(t.ftm, t.fta)}`], [`${t.orb + t.drb}`, `Ressaltos (${t.orb} of. · ${t.drb} def.)`], [`${t.ast} · ${t.stl}`, 'Assistências · roubos']
-  ];
+  // mosaicos, 5 por linha
   const tw = (W - 2 * M - 4 * 3) / 5, th = 15;
-  tiles.forEach(([v, k], i) => {
-    const x = M + (i % 5) * (tw + 3), yy = y + Math.floor(i / 5) * (th + 3);
-    fill(C.soft); doc.roundedRect(x, yy, tw, th, 1.5, 1.5, 'F');
-    text(v, x + 3, yy + 7.5, { size: 13, bold: true });
-    text(k, x + 3, yy + 12, { size: 6.8, color: C.mute, maxWidth: tw - 5 });
-  });
-  y += 2 * (th + 3) + 6;
-
-  const ins = insights(st);
-  if (ins.length) {
+  const drawTiles = tiles => {
+    tiles.forEach(([v, k], i) => {
+      const x = M + (i % 5) * (tw + 3), yy = y + Math.floor(i / 5) * (th + 3);
+      fill(C.soft); doc.roundedRect(x, yy, tw, th, 1.5, 1.5, 'F');
+      text(v, x + 3, yy + 7.5, { size: 13, bold: true });
+      text(k, x + 3, yy + 12, { size: 6.8, color: C.mute, maxWidth: tw - 5 });
+    });
+    y += Math.ceil(tiles.length / 5) * (th + 3) + 6;
+  };
+  const drawInsights = () => {
+    const ins = insights(st);
+    if (!ins.length) return;
     y = section('Leitura automática', y);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
     ins.forEach(i => {
@@ -107,10 +106,44 @@ export function buildReport(g) {
       y += lines.length * 4.2 + 1.2;
     });
     y += 4;
+  };
+  const players = db.roster.filter(p => playedIn(g, p.id) || Object.values(st.pl[p.id] || {}).some(v => v)).sort((a, b) => a.num - b.num);
+  // +/- a verde/vermelho e linhas alternadas
+  const pmColor = col => d => {
+    if (d.section === 'body' && d.column.index === col) { const v = +String(d.cell.raw).replace('+', ''); d.cell.styles.textColor = v > 0 ? C.made : v < 0 ? C.miss : C.ink; }
+    if (d.section === 'body' && d.row.index % 2 === 1) d.cell.styles.fillColor = C.soft;
+  };
+
+  /* jogo só com boletim: uma página, só com o que vem na folha oficial */
+  if (box) {
+    y = section('Equipa', y);
+    drawTiles([[String(t.pts), 'Pontos'], [String(t.fgm - t.tpm), 'Lançamentos de 2 marcados'], [String(t.tpm), 'Triplos marcados'], [`${t.ftm}/${t.fta}`, `Lances livres · ${pct(t.ftm, t.fta)}`], [String(t.pf), 'Faltas pessoais']]);
+    drawInsights();
+    y = section('Ficha de jogo', y);
+    const bline = s => [s.pts, s.fgm - s.tpm, s.tpm, `${s.ftm}/${s.fta}`, pct(s.ftm, s.fta), s.pf];
+    table({
+      ...tableBase, startY: y,
+      head: [['#', 'Jogadora', 'PTS', '2PT', '3PT', 'LL', 'LL%', 'FP', '+/-']],
+      body: players.map(p => { const s = st.pl[p.id]; return [p.num, clean(p.name), ...bline(s), sgn(s.pm)]; }),
+      foot: [['', 'Equipa', ...bline(t), '']],
+      columnStyles: { 0: { halign: 'left', fontStyle: 'bold', cellWidth: 7 }, 1: { halign: 'left', cellWidth: 60 }, 2: { fontStyle: 'bold' } },
+      didParseCell: pmColor(8)
+    }, [0, 1]);
+    y = doc.lastAutoTable.finalY + 4;
+    text('2PT lançamentos de 2 marcados · 3PT triplos marcados · LL lances livres marcados/tentados · FP faltas pessoais · +/- saldo em campo', M, y + 2, { size: 6.5, color: C.mute, maxWidth: W - 2 * M });
+    text('Jogo registado só com o boletim: não tem tentativas de lançamento de campo, ressaltos, assistências, perdas de bola nem quintetos.', M, y + 7, { size: 6.5, color: C.mute, maxWidth: W - 2 * M });
+    return finish(false);
   }
 
+  y = section('Equipa', y);
+  const P0 = poss(t);
+  drawTiles([
+    [efg(t), 'eFG%'], [ts(t), 'TS%'], [String(Math.round(P0)), 'Posses (est.)'], [P0 > 0 ? (t.pts / P0).toFixed(2) : '–', 'Pontos por posse'], [String(t.tov), 'Perdas de bola'],
+    [`${t.fgm}/${t.fga}`, `Lanç. campo · ${pct(t.fgm, t.fga)}`], [`${t.tpm}/${t.tpa}`, `Triplos · ${pct(t.tpm, t.tpa)}`], [`${t.ftm}/${t.fta}`, `Lances livres · ${pct(t.ftm, t.fta)}`], [`${t.orb + t.drb}`, `Ressaltos (${t.orb} of. · ${t.drb} def.)`], [`${t.ast} · ${t.stl}`, 'Assistências · roubos']
+  ]);
+  drawInsights();
+
   y = section('Ficha de jogo', y);
-  const players = db.roster.filter(p => playedIn(g, p.id) || Object.values(st.pl[p.id] || {}).some(v => v)).sort((a, b) => a.num - b.num);
   const line = s => [s.pts, `${s.fgm}/${s.fga}`, pct(s.fgm, s.fga), `${s.tpm}/${s.tpa}`, `${s.ftm}/${s.fta}`, s.orb, s.drb, s.orb + s.drb, s.ast, s.stl, s.blk, s.tov, s.pf];
   table({
     ...tableBase, startY: y,
@@ -118,10 +151,7 @@ export function buildReport(g) {
     body: players.map(p => { const s = st.pl[p.id]; return [p.num, clean(p.name), ...line(s), sgn(s.pm), efg(s)]; }),
     foot: [['', 'Equipa', ...line(t), '', efg(t)]],
     columnStyles: { 0: { halign: 'left', fontStyle: 'bold', cellWidth: 7 }, 1: { halign: 'left', cellWidth: 36 }, 2: { fontStyle: 'bold' } },
-    didParseCell: d => {
-      if (d.section === 'body' && d.column.index === 15) { const v = +String(d.cell.raw).replace('+', ''); d.cell.styles.textColor = v > 0 ? C.made : v < 0 ? C.miss : C.ink; }
-      if (d.section === 'body' && d.row.index % 2 === 1) d.cell.styles.fillColor = C.soft;
-    }
+    didParseCell: pmColor(15)
   }, [0, 1]);
   y = doc.lastAutoTable.finalY + 4;
   text('LC lançamentos de campo · 3P triplos · LL lances livres · RO/RD/RT ressaltos · AST assistências · RB roubos · DS desarmes · PB perdas de bola · FP faltas pessoais · +/- saldo em campo · eFG% = (LC + 0,5×3P) / LCT · TS% = PTS / (2×(LCT + 0,44×LLT))', M, y + 2, { size: 6.5, color: C.mute, maxWidth: W - 2 * M });
@@ -201,16 +231,21 @@ export function buildReport(g) {
     }, [0, 1]);
   }
 
-  /* rodapé: número de página em todas; explicação do PPP só na última */
-  const pages = doc.getNumberOfPages();
-  for (let i = 1; i <= pages; i++) {
-    doc.setPage(i);
-    text(`${i}/${pages}`, W - M, H - 8, { size: 7, color: C.mute, align: 'right' });
-  }
-  const ppp = 'PPP (pontos por posse)';
-  text(ppp, M, H - 8, { size: 7, bold: true, color: C.mute });
-  text(' = pontos marcados ÷ posses (est.), sendo posses = lanç. campo tent. + 0,44×lances livres tent. – ressaltos of. + perdas de bola',
-    M + widthOf(ppp, 7, true), H - 8, { size: 7, color: C.mute });
+  return finish(true);
 
-  return { blob: doc.output('blob'), name: `relatorio-${g.date}-${slug(g.comp)}-vs-${slug(g.opponent) || 'adversario'}.pdf` };
+  /* rodapé: número de página em todas; explicação do PPP só na última (e só quando há PPP) */
+  function finish(withPpp) {
+    const pages = doc.getNumberOfPages();
+    for (let i = 1; i <= pages; i++) {
+      doc.setPage(i);
+      text(`${i}/${pages}`, W - M, H - 8, { size: 7, color: C.mute, align: 'right' });
+    }
+    if (withPpp) {
+      const ppp = 'PPP (pontos por posse)';
+      text(ppp, M, H - 8, { size: 7, bold: true, color: C.mute });
+      text(' = pontos marcados ÷ posses (est.), sendo posses = lanç. campo tent. + 0,44×lances livres tent. – ressaltos of. + perdas de bola',
+        M + widthOf(ppp, 7, true), H - 8, { size: 7, color: C.mute });
+    }
+    return { blob: doc.output('blob'), name: `relatorio-${g.date}-${slug(g.comp)}-vs-${slug(g.opponent) || 'adversario'}.pdf` };
+  }
 }

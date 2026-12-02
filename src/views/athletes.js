@@ -1,6 +1,6 @@
 import { db, P, UI, app, save, refreshP, activeR, replaceAll, flush, TEAMS, teamsOf, sharedTeam } from '../state.js';
 import { $, esc, uid, toast, fmtDate, ageOf, pc, sgn, pmCls, today, confirmTap, isConfirming, shareFile } from '../util.js';
-import { compute, efg, playedIn, blank } from '../stats.js';
+import { stats, isBox, efg, playedIn, blank } from '../stats.js';
 import * as sync from '../sync.js';
 
 const POSITIONS = ['Base', 'Base/Extremo', 'Extremo', 'Extremo/Poste', 'Poste'];
@@ -92,25 +92,39 @@ function fichaView(p) {
 function gamesCard(p) {
   const gs = db.games.filter(g => playedIn(g, p.id)).sort((a, b) => a.date.localeCompare(b.date));
   if (!gs.length) return `<div class="card"><h2>Jogos</h2><p class="hint">Ainda não jogou nenhum jogo registado.</p></div>`;
-  const lines = gs.map(g => ({ g, s: compute(g.events).pl[p.id] || blank() }));
-  const tot = blank(); lines.forEach(({ s }) => Object.keys(tot).forEach(k => { tot[k] += s[k]; }));
-  const n = gs.length, avg = v => (v / n).toFixed(1);
-  const rows = lines.slice().reverse().map(({ g, s }) => `<tr class="click" data-a="open-game" data-v="${g.id}"><td>${fmtDate(g.date)}</td><td style="text-align:left">${esc(g.opponent)} <span class="hint">${esc(g.comp)}</span></td><td>${s.pts}</td><td>${s.fgm}/${s.fga}</td><td>${s.tpm}/${s.tpa}</td><td>${s.ftm}/${s.fta}</td><td>${s.orb + s.drb}</td><td>${s.ast}</td><td>${s.tov}</td><td class="${pmCls(s.pm)}">${sgn(s.pm)}</td></tr>`).join('');
-  return `<div class="card"><div class="rowline"><h2>Jogos · ${n}</h2><span class="hint">médias por jogo</span></div>
-    <div class="tiles">
-      <div class="tile"><div class="v">${avg(tot.pts)}</div><div class="k">Pontos</div></div>
-      <div class="tile"><div class="v">${avg(tot.orb + tot.drb)}</div><div class="k">Ressaltos</div></div>
-      <div class="tile"><div class="v">${avg(tot.ast)}</div><div class="k">Assistências</div></div>
-      <div class="tile"><div class="v">${pc(tot.fga ? tot.fgm / tot.fga : null)}</div><div class="k">Lanç. campo (${tot.fgm}/${tot.fga})</div></div>
-      <div class="tile"><div class="v">${pc(tot.tpa ? tot.tpm / tot.tpa : null)}</div><div class="k">Triplos (${tot.tpm}/${tot.tpa})</div></div>
-      <div class="tile"><div class="v">${pc(tot.fta ? tot.ftm / tot.fta : null)}</div><div class="k">Lances livres (${tot.ftm}/${tot.fta})</div></div>
-      <div class="tile"><div class="v">${efg(tot)}</div><div class="k">eFG% da época</div></div>
-      <div class="tile"><div class="v ${pmCls(tot.pm)}">${sgn(tot.pm)}</div><div class="k">+/− total</div></div>
-    </div>
+  const lines = gs.map(g => ({ g, box: isBox(g), s: stats(g).pl[p.id] || blank() }));
+  const add = arr => { const t = blank(); arr.forEach(({ s }) => Object.keys(t).forEach(k => { t[k] += s[k]; })); return t; };
+  // cada média usa só os jogos que têm esse número: os de boletim não têm tentativas de campo, ressaltos, assistências nem perdas
+  const full = lines.filter(l => !l.box), tot = add(lines), tf = add(full);
+  const n = lines.length, nf = full.length, nb = n - nf;
+  const avg = (v, k) => k ? (v / k).toFixed(1) : '–';
+  const tile = (v, k, cls = '') => `<div class="tile"><div class="v ${cls}">${v}</div><div class="k">${k}</div></div>`;
+  const all = [
+    tile(avg(tot.pts, n), 'Pontos'),
+    tile(avg(tot.tpm, n), 'Triplos marcados'),
+    tile(pc(tot.fta ? tot.ftm / tot.fta : null), `Lances livres (${tot.ftm}/${tot.fta})`),
+    tile(avg(tot.pf, n), 'Faltas pessoais'),
+    tile(sgn(tot.pm), '+/− total', pmCls(tot.pm))
+  ].join('');
+  const live = [
+    tile(avg(tf.orb + tf.drb, nf), 'Ressaltos'),
+    tile(avg(tf.ast, nf), 'Assistências'),
+    tile(pc(tf.fga ? tf.fgm / tf.fga : null), `Lanç. campo (${tf.fgm}/${tf.fga})`),
+    tile(pc(tf.tpa ? tf.tpm / tf.tpa : null), `Triplos (${tf.tpm}/${tf.tpa})`),
+    tile(efg(tf), 'eFG% da época')
+  ].join('');
+  const tiles = nb
+    ? `<div class="label tilegroup">Todos os jogos · ${n}</div><div class="tiles five">${all}</div>
+       <div class="label tilegroup">Só jogos com registo ao vivo · ${nf || 'ainda nenhum'}</div><div class="tiles five">${live}</div>`
+    : `<div class="tiles five">${all}</div><div class="tiles five" style="margin-top:8px">${live}</div>`;
+  const dash = '<span class="hint">–</span>';
+  const rows = lines.slice().reverse().map(({ g, s, box }) => `<tr class="click" data-a="open-game" data-v="${g.id}"><td>${fmtDate(g.date)}</td><td style="text-align:left">${esc(g.opponent)} <span class="hint">${esc(g.comp)}${box ? ' · boletim' : ''}</span></td><td>${s.pts}</td><td>${box ? s.fgm + '/' + dash : s.fgm + '/' + s.fga}</td><td>${box ? s.tpm + '/' + dash : s.tpm + '/' + s.tpa}</td><td>${s.ftm}/${s.fta}</td><td>${box ? dash : s.orb + s.drb}</td><td>${box ? dash : s.ast}</td><td>${box ? dash : s.tov}</td><td>${s.pf}</td><td class="${pmCls(s.pm)}">${sgn(s.pm)}</td></tr>`).join('');
+  return `<div class="card"><div class="rowline"><h2>Jogos · ${n}${nb ? ` <span class="hint">(${nb} só com boletim)</span>` : ''}</h2><span class="hint">médias por jogo</span></div>
+    ${tiles}
     <div class="tablewrap" style="margin-top:12px"><table>
-      <thead><tr><th>Data</th><th style="text-align:left">Adversário</th><th>PTS</th><th>LC</th><th>3P</th><th>LL</th><th>RT</th><th>AST</th><th>PB</th><th>+/−</th></tr></thead>
+      <thead><tr><th>Data</th><th style="text-align:left">Adversário</th><th>PTS</th><th>LC</th><th>3P</th><th>LL</th><th>RT</th><th>AST</th><th>PB</th><th>FP</th><th>+/−</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
-    <p class="legend">Toca num jogo para abrir a ficha desse jogo.</p></div>`;
+    <p class="legend">Toca num jogo para abrir a ficha desse jogo.${nb ? ' Nos jogos só com boletim há apenas lançamentos marcados, lances livres, faltas e +/−.' : ''}</p></div>`;
 }
 
 function syncCard() {

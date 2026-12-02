@@ -6,8 +6,10 @@ let reportMod = null;
 const preloadReport = () => { if (!reportMod) import('../report.js').then(m => { reportMod = m; }).catch(() => {}); };
 import { zone, ZONES, courtLines, mark } from '../court.js';
 import { efg, ts, poss, insights, playedIn } from '../stats.js';
+import { editBox } from './games.js';
 
 export function renderBox(st) {
+  if (st.box) { renderBoletim(st); return; }
   const g = game(), t = st.team, P0 = poss(t);
   const row = (label, s, dim, cls) => `<tr class="${dim ? 'dim' : ''} ${cls || ''}"><td>${label}</td><td>${s.pts}</td><td>${s.fgm}/${s.fga}</td><td>${pct(s.fgm, s.fga)}</td><td>${s.tpm}/${s.tpa}</td><td>${s.ftm}/${s.fta}</td><td>${s.orb}</td><td>${s.drb}</td><td>${s.orb + s.drb}</td><td>${s.ast}</td><td>${s.stl}</td><td>${s.blk}</td><td>${s.tov}</td><td>${s.pf}</td><td class="${cls ? '' : pmCls(s.pm)}">${cls ? '' : sgn(s.pm)}</td><td>${efg(s)}</td><td>${ts(s)}</td></tr>`;
   const rows = db.roster.slice().sort((a, b) => a.num - b.num).map(p => {
@@ -31,6 +33,33 @@ export function renderBox(st) {
       <thead><tr><th>Jogadora</th><th>PTS</th><th>LC</th><th>LC%</th><th>3P</th><th>LL</th><th>RO</th><th>RD</th><th>RT</th><th>AST</th><th>RB</th><th>DS</th><th>PB</th><th>FP</th><th>+/−</th><th>eFG%</th><th>TS%</th></tr></thead>
       <tbody>${rows}${row('Equipa', t, false, 'tot')}</tbody></table></div>
       <p class="legend">LC lançamentos de campo · 3P triplos · LL lances livres · RO/RD/RT ressaltos ofensivos/defensivos/total · AST assistências · RB roubos · DS desarmes · PB perdas de bola · FP faltas pessoais · +/− saldo com a jogadora em campo · eFG% = (LC + 0,5×3P) / LCT · TS% = PTS / (2×(LCT + 0,44×LLT))</p>
+    </div>`;
+}
+
+/* Ficha de um jogo só com boletim: só as colunas que existem na folha oficial. */
+function renderBoletim(st) {
+  const g = game(), t = st.team;
+  const row = (label, s, tot) => `<tr class="${tot ? 'tot' : ''}"><td>${label}</td><td>${s.pts}</td><td>${s.fgm - s.tpm}</td><td>${s.tpm}</td><td>${s.ftm}/${s.fta}</td><td>${pct(s.ftm, s.fta)}</td><td>${s.pf}</td><td class="${tot ? '' : pmCls(s.pm)}">${tot ? '' : sgn(s.pm)}</td></tr>`;
+  const rows = db.roster.filter(p => playedIn(g, p.id)).sort((a, b) => a.num - b.num)
+    .map(p => row(`<span class="nn">${p.num}</span>${esc(p.name)}`, st.pl[p.id])).join('');
+  const ins = insights(st);
+  preloadReport();
+  $('v-box').innerHTML = `
+    <div class="card"><div class="rowline"><h2 style="margin:0">Resumo · vs ${esc(g.opponent)}</h2>
+      <span class="btnrow"><button class="btn-sm" data-boletim="edit">Editar boletim</button><button class="btn-sm go" data-report="pdf">Relatório PDF</button></span></div>
+      <div class="tiles">
+        <div class="tile"><div class="v">${t.pts}–${st.opp}</div><div class="k">Resultado</div></div>
+        <div class="tile"><div class="v">${t.fgm - t.tpm}</div><div class="k">Lançamentos de 2 marcados</div></div>
+        <div class="tile"><div class="v">${t.tpm}</div><div class="k">Triplos marcados</div></div>
+        <div class="tile"><div class="v">${pct(t.ftm, t.fta)}</div><div class="k">Lances livres (${t.ftm}/${t.fta})</div></div>
+        <div class="tile"><div class="v">${t.pf}</div><div class="k">Faltas pessoais</div></div>
+      </div>
+      <p class="legend">Jogo registado só com o boletim: não tem tentativas de lançamento de campo, ressaltos, assistências, perdas de bola nem quintetos, e não entra nas médias desses números.</p></div>
+    ${ins.length ? `<div class="card"><h2>Leitura automática</h2><ul class="insights">${ins.map(i => `<li class="${i.c}">${esc(i.t)}</li>`).join('')}</ul></div>` : ''}
+    <div class="card"><h2>Ficha de jogo</h2><div class="tablewrap"><table>
+      <thead><tr><th>Jogadora</th><th>PTS</th><th>2PT</th><th>3PT</th><th>LL</th><th>LL%</th><th>FP</th><th>+/−</th></tr></thead>
+      <tbody>${rows}${row('Equipa', t, true)}</tbody></table></div>
+      <p class="legend">2PT lançamentos de 2 marcados · 3PT triplos marcados · LL lances livres marcados/tentados · FP faltas pessoais · +/− saldo com a jogadora em campo</p>
     </div>`;
 }
 
@@ -72,6 +101,7 @@ export function renderLineups(st) {
 
 export function init() {
   $('v-box').addEventListener('click', e => {
+    if (e.target.closest('[data-boletim]')) { const g = game(); if (g) { editBox(g.id); app.render(); window.scrollTo(0, 0); } return; }
     if (!e.target.closest('[data-report]')) return;
     if (!reportMod) { preloadReport(); toast('A preparar o relatório… toca outra vez daqui a um segundo.'); return; }
     const g = game(); if (!g) return;

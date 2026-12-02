@@ -35,7 +35,7 @@ export function migrate() {
 export const UI = {
   view: 'games',
   selected: null, pending: null, subMode: false, draft: null, running: false, shotFilter: 'team',
-  games: { creating: false, filter: 'Todos', draft: null },
+  games: { creating: false, editing: null, filter: 'Todos', draft: null },
   atl: { sub: 'plantel', sel: null, editing: null, newTeam: null }
 };
 

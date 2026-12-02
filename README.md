@@ -2,6 +2,8 @@
 
 App para o iPad (e web) com estatísticas de jogo de basket: registo de jogo ao vivo, mapa de lançamentos, ficha de jogo, quintetos, relatório em PDF e fichas das atletas, divididas por equipas (Sub18, Sub22, Seniores).
 
+Os jogos sem vídeo podem ser guardados **só com o boletim** (lançamentos de 2 e triplos marcados, lances livres, faltas e +/− de cada atleta). Contam para os pontos, lances livres, faltas e +/−; as percentagens de lançamento, ressaltos, assistências, perdas e quintetos usam só os jogos com registo ao vivo.
+
 Funciona sem internet e instala-se no ecrã principal do iPad. Os dados ficam guardados no dispositivo (IndexedDB). A página **Atletas → Cópia de segurança** exporta e importa tudo num ficheiro `.json`.
 
 ## Correr no PC

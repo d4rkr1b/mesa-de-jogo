@@ -8,7 +8,7 @@ import './styles.css';
 
 import { db, UI, app, save, load, game } from './state.js';
 import { $, esc, toast, fmtClock, confirmTap, isConfirming } from './util.js';
-import { compute } from './stats.js';
+import { stats, isBox } from './stats.js';
 import * as live from './views/live.js';
 import * as reports from './views/reports.js';
 import * as games from './views/games.js';
@@ -24,6 +24,8 @@ function renderSyncChip(s) {
 }
 
 const GAME_VIEWS = ['live', 'box', 'shots', 'lineups'];
+// um jogo só com boletim não tem registo, lançamentos nem quintetos: fica só a Ficha de jogo
+const NO_BOX_VIEWS = ['live', 'shots', 'lineups'];
 const VIEWS = ['games', ...GAME_VIEWS, 'atl'];
 
 function pips(n) {
@@ -33,7 +35,8 @@ function pips(n) {
 }
 
 function renderHeader(g, st) {
-  const showBoard = !!g && GAME_VIEWS.includes(UI.view);
+  const box = isBox(g);
+  const showBoard = !!g && !box && GAME_VIEWS.includes(UI.view);
   document.querySelector('.board').hidden = !showBoard;
   if (showBoard) {
     $('sUs').textContent = st.team.pts; $('sThem').textContent = st.opp;
@@ -48,7 +51,7 @@ function renderHeader(g, st) {
   }
   document.querySelectorAll('#tabs .tab').forEach(t => {
     t.setAttribute('aria-selected', t.dataset.view === UI.view);
-    if (GAME_VIEWS.includes(t.dataset.view)) t.hidden = !g;
+    if (GAME_VIEWS.includes(t.dataset.view)) t.hidden = !g || (box && NO_BOX_VIEWS.includes(t.dataset.view));
   });
   $('sampleChip').hidden = !db.meta.sample;
   renderSyncChip(sync.status);
@@ -56,7 +59,9 @@ function renderHeader(g, st) {
   const gc = $('gameChip');
   if (g && GAME_VIEWS.includes(UI.view)) {
     const fin = g.status === 'final';
-    gc.innerHTML = `<b>vs ${esc(g.opponent)}</b>${fin
+    gc.innerHTML = `<b>vs ${esc(g.opponent)}</b>${box
+      ? '<span class="pill">Boletim</span><button class="btn-ghost" data-end="edit">Editar boletim</button>'
+      : fin
       ? '<span class="pill">Terminado</span><button class="btn-ghost" data-end="reopen">Reabrir</button>'
       : `<button class="btn-ghost ${isConfirming('end') ? 'confirm' : ''}" data-end="end">${isConfirming('end') ? 'Confirmar fim do jogo?' : 'Terminar jogo'}</button>`}`;
   } else gc.innerHTML = '';
@@ -67,7 +72,8 @@ function render() {
   if (!db.meta.started) UI.view = 'games';
   let g = game();
   if (GAME_VIEWS.includes(UI.view) && !g) UI.view = 'games';
-  const st = g ? compute(g.events) : null;
+  if (isBox(g) && NO_BOX_VIEWS.includes(UI.view)) UI.view = 'box';
+  const st = g ? stats(g) : null;
   renderHeader(g, st);
   if (UI.view === 'games') games.render();
   else if (UI.view === 'live') live.render(st);
@@ -84,6 +90,7 @@ function initShell() {
     if (t) { UI.view = t.dataset.view; UI.pending = null; render(); window.scrollTo(0, 0); return; }
     const end = e.target.closest('[data-end]'); if (!end) return;
     const g = game(); if (!g) return;
+    if (end.dataset.end === 'edit') { games.editBox(g.id); render(); window.scrollTo(0, 0); return; }
     if (end.dataset.end === 'end') {
       if (!confirmTap('end', render)) return;
       g.status = 'final'; UI.running = false; UI.pending = null; save('games');

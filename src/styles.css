@@ -162,6 +162,22 @@
   .field input{font:inherit;font-size:16px;color:var(--ink);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
   .field input:focus{outline:2px solid var(--accent);outline-offset:1px}
   .big-seg{align-self:flex-start;flex-wrap:wrap}
+  /* Boletim (jogos sem vídeo) */
+  .bxtable td,.bxtable th{text-align:center;padding:4px}
+  .bxtable td:first-child,.bxtable th:first-child{text-align:left}
+  .bxtable tr.dim td{color:var(--faint)}
+  .bxtable tr.dim .bx{opacity:.45}
+  .bxchip{flex-direction:row;gap:8px;justify-content:flex-start;min-width:130px;min-height:40px}
+  .bxchip small{font-size:13px}
+  .bx{font:inherit;font-size:17px;font-variant-numeric:tabular-nums;text-align:center;width:58px;height:40px;color:var(--ink);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:0 4px;-moz-appearance:textfield;appearance:textfield}
+  .bx::-webkit-outer-spin-button,.bx::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  .bx:focus{outline:2px solid var(--accent);outline-offset:1px}
+  .bxpts,.bxbig{font-family:var(--display);font-weight:700;font-size:20px;min-width:44px}
+  .bxres{width:auto}
+  .bxwarn{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--accent)}
+  .tiles.five{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .tilegroup{margin:4px 0 6px}
+  .tilegroup + .tiles + .tilegroup{margin-top:14px}
   .big-seg button{font-size:16px;padding:8px 14px}
   .atlayout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:10px;align-items:start}
   .arow{display:grid;grid-template-columns:40px 1fr auto;gap:8px;align-items:center;padding:8px;border-radius:10px;text-align:left;background:var(--raise);border:2px solid transparent;min-height:54px}
@@ -184,7 +200,7 @@
   .ficha-head{display:flex;gap:18px;align-items:center}
   .bignum{font-family:var(--display);font-weight:700;font-size:72px;line-height:.9;color:var(--accent);font-variant-numeric:tabular-nums;min-width:84px;text-align:center}
   @media (max-width:960px){ .atlayout{grid-template-columns:1fr} .fform{grid-template-columns:1fr 1fr} }
-  @media (max-width:560px){ .fform{grid-template-columns:1fr} .fform .span2{grid-column:auto} .ficha-head{flex-wrap:wrap} .bignum{font-size:56px} }
+  @media (max-width:560px){ .tiles.five{grid-template-columns:repeat(2,minmax(0,1fr))} .fform{grid-template-columns:1fr} .fform .span2{grid-column:auto} .ficha-head{flex-wrap:wrap} .bignum{font-size:56px} }
   .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--ground);font-weight:600;padding:10px 16px;border-radius:10px;z-index:10;max-width:calc(100% - 32px)}
 
   @media (max-width:960px){
