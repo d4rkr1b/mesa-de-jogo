@@ -36,7 +36,8 @@ export const UI = {
   view: 'games',
   selected: null, pending: null, subMode: false, draft: null, running: false, shotFilter: 'team',
   games: { creating: false, editing: null, filter: 'Todos', draft: null },
-  atl: { sub: 'plantel', sel: null, editing: null, newTeam: null }
+  atl: { sub: 'plantel', sel: null, editing: null, newTeam: null },
+  ana: { team: null, sub: 'equipa', sel: null, sort: 'pts' }
 };
 
 /* o render é definido no main.js; as vistas chamam app.render() depois de mudar algo */

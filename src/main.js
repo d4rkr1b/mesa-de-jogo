@@ -13,6 +13,7 @@ import * as live from './views/live.js';
 import * as reports from './views/reports.js';
 import * as games from './views/games.js';
 import * as athletes from './views/athletes.js';
+import * as analysis from './views/analysis.js';
 import * as sync from './sync.js';
 
 const SYNC_LABEL = { signedout: 'Sem sincronização', syncing: 'A sincronizar…', ok: 'Sincronizado', offline: 'Sem internet', error: 'Erro a sincronizar' };
@@ -26,7 +27,7 @@ function renderSyncChip(s) {
 const GAME_VIEWS = ['live', 'box', 'shots', 'lineups'];
 // um jogo só com boletim não tem registo, lançamentos nem quintetos: fica só a Ficha de jogo
 const NO_BOX_VIEWS = ['live', 'shots', 'lineups'];
-const VIEWS = ['games', ...GAME_VIEWS, 'atl'];
+const VIEWS = ['games', ...GAME_VIEWS, 'ana', 'atl'];
 
 function pips(n) {
   let h = '';
@@ -80,6 +81,7 @@ function render() {
   else if (UI.view === 'box') reports.renderBox(st);
   else if (UI.view === 'shots') reports.renderShots();
   else if (UI.view === 'lineups') reports.renderLineups(st);
+  else if (UI.view === 'ana') analysis.render();
   else if (UI.view === 'atl') athletes.render();
 }
 app.render = render;
@@ -121,7 +123,7 @@ async function start() {
   await load();
   if (db.meta.started) UI.view = game() && game().status === 'live' ? 'live' : 'games';
   initShell();
-  live.init(); reports.init(); games.init(); athletes.init();
+  live.init(); reports.init(); games.init(); athletes.init(); analysis.init();
   render();
   sync.init();
 }
