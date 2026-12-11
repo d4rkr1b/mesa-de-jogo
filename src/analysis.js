@@ -84,17 +84,17 @@ export function teamAnalysis(team) {
   }));
   A.lineups = Object.values(lu);
 
-  A.players = playerRows(A);
+  A.players = playerRows(games);
   return A;
 }
 
-/* Uma linha por jogadora que jogou pela equipa. Para cada uma, o que a equipa fez com ela em campo
+/* Uma linha por jogadora que jogou nestes jogos ([{ g, st, box }]). Para cada uma, o que a equipa fez com ela em campo
    (pontos marcados e sofridos, posses e jogadas terminadas) sai dos registos, que guardam sempre as cinco em campo. */
-function playerRows(A) {
+export function playerRows(games) {
   const rows = {};
   const R = id => rows[id] || (rows[id] = { id, n: 0, nl: 0, all: blank(), lv: blank(), lines: [], on: { for: 0, against: 0, poss: 0, plays: 0 } });
   const team = { for: 0, against: 0, poss: 0 };
-  A.games.forEach(x => {
+  games.forEach(x => {
     const { g, st, box } = x;
     const ids = new Set(box ? Object.keys(g.box || {}) : g.onCourt);
     if (!box) g.events.forEach(e => { if (e.p) ids.add(e.p); (e.on || []).forEach(id => ids.add(id)); });

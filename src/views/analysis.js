@@ -1,5 +1,6 @@
 import { db, P, UI, app, save, TEAMS, surname, short } from '../state.js';
-import { $, esc, fmtDate, pct, sgn, pmCls, qLabel, pc } from '../util.js';
+import { $, esc, fmtDate, pct, sgn, pmCls, qLabel, pc, toast, shareFile } from '../util.js';
+import { preloadReport, reportModule } from '../pdf.js';
 import { teamAnalysis, zoneTable } from '../analysis.js';
 import { ZONES, courtLines, mark } from '../court.js';
 
@@ -140,18 +141,26 @@ function shotsCard(shots, n, title) {
 const nums = l => l.on.map(i => P[i] ? P[i].num : '?').join('-');
 
 function lineupsCard(an) {
-  let lu = an.lineups.filter(l => l.poss >= 5);
+  const played = an.lineups.filter(l => l.for || l.against || l.poss > 0);
+  let lu = played.filter(l => l.poss >= 5);
   const few = !lu.length;
-  if (few) lu = an.lineups.filter(l => l.for || l.against || l.poss > 0);
+  if (few) lu = played;
   lu.sort((a, b) => (b.for - b.against) - (a.for - a.against) || b.poss - a.poss);
+  const rest = played.filter(l => !lu.includes(l));
+  const sumOf = (list, k) => list.reduce((s, l) => s + l[k], 0);
+  const F = an.all, tot = `<tr class="tot"><td>Total · ${played.length} ${played.length === 1 ? 'quinteto' : 'quintetos'}</td><td></td><td>${Math.round(F.poss)}</td><td>${F.t.pts}</td><td>${F.against}</td><td class="${pmCls(F.t.pts - F.against)}">${sgn(F.t.pts - F.against)}</td><td>${F.poss >= 1 ? s1(100 * (F.t.pts - F.against) / F.poss) : '–'}</td></tr>`;
+  const others = rest.length ? (() => {
+    const f = sumOf(rest, 'for'), a = sumOf(rest, 'against'), p = sumOf(rest, 'poss');
+    return `<tr class="dim"><td>Outros ${rest.length} ${rest.length === 1 ? 'quinteto' : 'quintetos'} <span class="hint">(menos de 5 posses cada)</span></td><td></td><td>${Math.max(0, Math.round(p))}</td><td>${f}</td><td>${a}</td><td>${sgn(f - a)}</td><td>${p >= 1 ? s1(100 * (f - a) / p) : '–'}</td></tr>`;
+  })() : '';
   const rows = lu.map(l => {
     const d = l.for - l.against;
     return `<tr><td><span class="nn">${l.on.map(i => P[i] ? P[i].num : '?').join(' · ')}</span><span class="hint">${l.on.map(i => P[i] ? esc(surname(P[i])) : '').join(', ')}</span></td><td>${l.games}</td><td>${Math.max(0, Math.round(l.poss))}</td><td>${l.for}</td><td>${l.against}</td><td class="${pmCls(d)}">${sgn(d)}</td><td>${l.poss >= 1 ? s1(100 * d / l.poss) : '–'}</td></tr>`;
   }).join('');
   return `<div class="card"><h2>Quintetos da época</h2><div class="tablewrap"><table>
     <thead><tr><th>Quinteto</th><th>Jogos</th><th>Posses</th><th>Marcados</th><th>Sofridos</th><th>+/−</th><th>Saldo / 100 posses</th></tr></thead>
-    <tbody>${rows || '<tr><td colspan="7">Sem dados ainda.</td></tr>'}</tbody></table></div>
-    <p class="legend">Soma de todos os jogos com registo ao vivo.${few ? '' : ' Só aparecem os quintetos com pelo menos 5 posses juntas.'} Com poucas posses, o saldo por 100 posses muda muito de jogo para jogo.</p></div>`;
+    <tbody>${rows ? rows + others + tot : '<tr><td colspan="7">Sem dados ainda.</td></tr>'}</tbody></table></div>
+    <p class="legend">Soma de todos os jogos com registo ao vivo.${few ? '' : ' Aparecem à parte os quintetos com pelo menos 5 posses juntas; os outros juntam-se numa linha.'} Os marcados e sofridos de todos os quintetos somam os pontos da época. Com poucas posses, o saldo por 100 posses muda muito de jogo para jogo.</p></div>`;
 }
 
 function evolutionCard(an) {
@@ -224,13 +233,14 @@ function playersTable(an) {
 
 function playerView(an, r) {
   const x = line(r), p = x.p, A = UI.ana;
+  preloadReport();
   const head = `<div class="card ficha-head">
       <span class="bignum">${p.num}</span>
       <div style="min-width:0;flex:1"><h2 style="margin:0 0 4px">${esc(p.name)}</h2>
         <div class="hint" style="font-size:14px">${esc(A.team)} · ${games(x.n)}${x.nl < x.n ? ` (${x.nl} com registo ao vivo)` : ''}</div></div>
       <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
         <button class="btn-sm" data-n="back">← Todas as jogadoras</button>
-        <button class="btn-sm" data-n="ficha" data-v="${p.id}">Ficha da atleta</button>
+        <span class="btnrow"><button class="btn-sm" data-n="ficha" data-v="${p.id}">Ficha da atleta</button><button class="btn-sm go" data-n="pdf" data-v="${p.id}">Relatório PDF</button></span>
       </div></div>`;
   const tiles = `<div class="card"><div class="tiles">
       ${tile(f1(x.pts), 'Pontos por jogo')}
@@ -357,6 +367,13 @@ export function init() {
     else if (a === 'back') A.sel = null;
     else if (a === 'ficha') { Object.assign(UI.atl, { sub: 'plantel', sel: val, editing: null }); UI.view = 'atl'; }
     else if (a === 'open') openGame(val);
+    else if (a === 'pdf') {
+      const mod = reportModule();
+      if (!mod) { preloadReport(); toast('A preparar o relatório… toca outra vez daqui a um segundo.'); return; }
+      const { blob, name } = mod.buildPlayerSeasonReport(A.team, val);
+      shareFile(blob, name, 'Relatório descarregado');
+      return;
+    }
     else return;
     app.render(); window.scrollTo(0, 0); v.scrollTop = 0;
   });

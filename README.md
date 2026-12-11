@@ -18,6 +18,13 @@ A aba **Análise** junta os jogos terminados de uma equipa. Em **Equipa** mostra
 
 Em **Jogadoras** compara as atletas dessa equipa: pontos, eFG%, TS%, ressaltos, assistências, perdas, +/−, uso e o saldo da equipa com e sem cada uma em campo. Toca numa atleta para ver a análise dela nessa equipa. As posses do adversário não são registadas e contam-se iguais às nossas.
 
+**Relatórios individuais** (PDF só com as estatísticas de uma atleta):
+
+- de um jogo: na **Ficha de jogo**, botão **Relatório individual**, e toca na atleta;
+- da época numa equipa: na **Análise → Jogadoras**, abre a atleta e toca em **Relatório PDF**.
+
+Nos quintetos (separador, relatório de jogo e Análise) aparecem todos os quintetos que jogaram, com uma linha de total: os marcados e sofridos somam o resultado.
+
 Funciona sem internet e instala-se no ecrã principal do iPad. Os dados ficam guardados no dispositivo (IndexedDB). A página **Atletas → Cópia de segurança** exporta e importa tudo num ficheiro `.json`.
 
 ## Correr no PC
@@ -40,7 +47,8 @@ Cada `git push` para o ramo `main` publica a app no GitHub Pages (`.github/workf
 - `src/stats.js`: cálculo das estatísticas (eFG%, TS%, posses, quintetos, leitura automática)
 - `src/analysis.js`: cálculos da aba Análise (quatro fatores, períodos, quintetos da época, uso e saldo com e sem cada atleta)
 - `src/court.js`: geometria do campo FIBA
-- `src/report.js`: relatório de jogo em PDF
+- `src/report.js`: relatórios em PDF (de jogo e individuais)
+- `src/pdf.js`: carrega o gerador de PDF antes do toque, para a partilha no iPad
 - `src/sample.js`: dados de exemplo
 - `src/views/`: `games` (época e jogos), `live` (registo), `reports` (ficha, lançamentos, quintetos), `analysis` (análise de equipa e das jogadoras), `athletes` (plantel por equipas, fichas, cópias)
 - `prototipo.html`: o protótipo original, para referência

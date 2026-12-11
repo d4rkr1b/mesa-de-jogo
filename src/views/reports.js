@@ -1,12 +1,19 @@
 import { P, UI, app, game, db, surname } from '../state.js';
 import { $, esc, pct, sgn, pmCls, toast, shareFile } from '../util.js';
-
-/* O gerador de PDF é carregado à parte e antecipadamente: no iPad, a partilha tem de acontecer logo a seguir ao toque. */
-let reportMod = null;
-const preloadReport = () => { if (!reportMod) import('../report.js').then(m => { reportMod = m; }).catch(() => {}); };
+import { preloadReport, reportModule } from '../pdf.js';
 import { zone, ZONES, courtLines, mark } from '../court.js';
 import { efg, ts, poss, insights, playedIn } from '../stats.js';
 import { editBox } from './games.js';
+
+/* Escolha da jogadora para o relatório individual (só as estatísticas dela neste jogo). */
+function pickCard(g, st) {
+  if (UI.reportPick !== g.id) return '';
+  const list = db.roster.filter(p => playedIn(g, p.id) || Object.values(st.pl[p.id] || {}).some(v => v)).sort((a, b) => a.num - b.num);
+  return `<div class="card"><div class="rowline"><h2>Relatório individual</h2><button class="btn-sm" data-report="close">Fechar</button></div>
+    <p class="hint" style="margin:0 0 10px">Toca numa jogadora para criar o relatório em PDF só com as estatísticas dela neste jogo.</p>
+    <div class="chips">${list.map(p => `<button class="chip" data-report="player" data-v="${p.id}"><b>${p.num}</b><small>${esc(surname(p))}</small></button>`).join('') || '<p class="hint">Ninguém jogou ainda.</p>'}</div></div>`;
+}
+const pdfButtons = `<button class="btn-sm" data-report="pick">Relatório individual</button><button class="btn-sm go" data-report="pdf">Relatório PDF</button>`;
 
 export function renderBox(st) {
   if (st.box) { renderBoletim(st); return; }
@@ -20,7 +27,7 @@ export function renderBox(st) {
   const ins = insights(st);
   preloadReport();
   $('v-box').innerHTML = `
-    <div class="card"><div class="rowline"><h2 style="margin:0">Resumo · vs ${esc(g.opponent)}</h2><button class="btn-sm go" data-report="pdf">Relatório PDF</button></div><div class="tiles">
+    <div class="card"><div class="rowline"><h2 style="margin:0">Resumo · vs ${esc(g.opponent)}</h2><span class="btnrow">${pdfButtons}</span></div><div class="tiles">
       <div class="tile"><div class="v">${t.pts}–${st.opp}</div><div class="k">Resultado</div></div>
       <div class="tile"><div class="v">${efg(t)}</div><div class="k">eFG% (lançamento efetivo)</div></div>
       <div class="tile"><div class="v">${ts(t)}</div><div class="k">TS% (eficiência real)</div></div>
@@ -30,6 +37,7 @@ export function renderBox(st) {
       <div class="tile"><div class="v">${st.oppReb ? `${st.sc.us}–${st.sc.them}` : st.sc.us}</div><div class="k">Pontos de 2.ª oport.${st.oppReb ? ' (nós–adv.)' : ''}</div></div>
       ${st.oppReb ? `<div class="tile"><div class="v">${t.orb}–${st.oppOrb}</div><div class="k">Ress. ofensivos (nós–adv.)</div></div>` : ''}
     </div></div>
+    ${pickCard(g, st)}
     <div class="card"><h2>Leitura automática</h2>${ins.length ? `<ul class="insights">${ins.map(i => `<li class="${i.c}">${i.t}</li>`).join('')}</ul>` : '<p class="hint">Aparece quando houver registos.</p>'}</div>
     <div class="card"><h2>Ficha de jogo</h2><div class="tablewrap"><table>
       <thead><tr><th>Jogadora</th><th>PTS</th><th>LC</th><th>LC%</th><th>3P</th><th>LL</th><th>RO</th><th>RD</th><th>RT</th><th>AST</th><th>RB</th><th>DS</th><th>PB</th><th>FP</th><th>+/−</th><th>eFG%</th><th>TS%</th></tr></thead>
@@ -48,7 +56,7 @@ function renderBoletim(st) {
   preloadReport();
   $('v-box').innerHTML = `
     <div class="card"><div class="rowline"><h2 style="margin:0">Resumo · vs ${esc(g.opponent)}</h2>
-      <span class="btnrow"><button class="btn-sm" data-boletim="edit">Editar boletim</button><button class="btn-sm go" data-report="pdf">Relatório PDF</button></span></div>
+      <span class="btnrow"><button class="btn-sm" data-boletim="edit">Editar boletim</button>${pdfButtons}</span></div>
       <div class="tiles">
         <div class="tile"><div class="v">${t.pts}–${st.opp}</div><div class="k">Resultado</div></div>
         <div class="tile"><div class="v">${t.fgm - t.tpm}</div><div class="k">Lançamentos de 2 marcados</div></div>
@@ -57,6 +65,7 @@ function renderBoletim(st) {
         <div class="tile"><div class="v">${t.pf}</div><div class="k">Faltas pessoais</div></div>
       </div>
       <p class="legend">Jogo registado só com o boletim: não tem tentativas de lançamento de campo, ressaltos, assistências, perdas de bola nem quintetos, e não entra nas médias desses números.</p></div>
+    ${pickCard(g, st)}
     ${ins.length ? `<div class="card"><h2>Leitura automática</h2><ul class="insights">${ins.map(i => `<li class="${i.c}">${esc(i.t)}</li>`).join('')}</ul></div>` : ''}
     <div class="card"><h2>Ficha de jogo</h2><div class="tablewrap"><table>
       <thead><tr><th>Jogadora</th><th>PTS</th><th>2PT</th><th>3PT</th><th>LL</th><th>LL%</th><th>FP</th><th>+/−</th></tr></thead>
@@ -97,17 +106,22 @@ export function renderLineups(st) {
   const num = i => P[i] ? P[i].num : '?';
   $('v-lineups').innerHTML = `<div class="card"><h2>Quintetos</h2><div class="tablewrap"><table>
     <thead><tr><th>Quinteto</th><th>Marcados</th><th>Sofridos</th><th>+/−</th><th>Posses (est.)</th><th>Pts/posse</th></tr></thead>
-    <tbody>${lu.map(l => { const d = l.for - l.against; return `<tr><td><span class="nn">${l.on.map(num).join(' · ')}</span><span class="hint">${l.on.map(i => P[i] ? surname(P[i]) : '').join(', ')}</span></td><td>${l.for}</td><td>${l.against}</td><td class="${pmCls(d)}">${sgn(d)}</td><td>${Math.max(0, Math.round(l.poss))}</td><td>${l.poss >= 1 ? (l.for / l.poss).toFixed(2) : '–'}</td></tr>`; }).join('') || '<tr><td colspan="6">Sem dados ainda.</td></tr>'}</tbody>
-  </table></div><p class="legend">Cada registo guarda quem estava em campo, por isso o saldo de cada quinteto é calculado automaticamente, sem trabalho extra durante o jogo.</p></div>`;
+    <tbody>${lu.map(l => { const d = l.for - l.against; return `<tr><td><span class="nn">${l.on.map(num).join(' · ')}</span><span class="hint">${l.on.map(i => P[i] ? surname(P[i]) : '').join(', ')}</span></td><td>${l.for}</td><td>${l.against}</td><td class="${pmCls(d)}">${sgn(d)}</td><td>${Math.max(0, Math.round(l.poss))}</td><td>${l.poss >= 1 ? (l.for / l.poss).toFixed(2) : '–'}</td></tr>`; }).join('') || '<tr><td colspan="6">Sem dados ainda.</td></tr>'}
+    ${lu.length ? `<tr class="tot"><td>Total · ${lu.length} ${lu.length === 1 ? 'quinteto' : 'quintetos'}</td><td>${st.team.pts}</td><td>${st.opp}</td><td>${sgn(st.team.pts - st.opp)}</td><td>${Math.round(poss(st.team))}</td><td>${poss(st.team) >= 1 ? (st.team.pts / poss(st.team)).toFixed(2) : '–'}</td></tr>` : ''}</tbody>
+  </table></div><p class="legend">Cada registo guarda quem estava em campo, por isso o saldo de cada quinteto é calculado automaticamente, sem trabalho extra durante o jogo. Os marcados e sofridos de todos os quintetos somam o resultado do jogo.</p></div>`;
 }
 
 export function init() {
   $('v-box').addEventListener('click', e => {
     if (e.target.closest('[data-boletim]')) { const g = game(); if (g) { editBox(g.id); app.render(); window.scrollTo(0, 0); } return; }
-    if (!e.target.closest('[data-report]')) return;
-    if (!reportMod) { preloadReport(); toast('A preparar o relatório… toca outra vez daqui a um segundo.'); return; }
+    const b = e.target.closest('[data-report]'); if (!b) return;
     const g = game(); if (!g) return;
-    const { blob, name } = reportMod.buildReport(g);
+    const a = b.dataset.report;
+    if (a === 'pick') { UI.reportPick = UI.reportPick === g.id ? null : g.id; app.render(); return; }
+    if (a === 'close') { UI.reportPick = null; app.render(); return; }
+    const mod = reportModule();
+    if (!mod) { preloadReport(); toast('A preparar o relatório… toca outra vez daqui a um segundo.'); return; }
+    const { blob, name } = a === 'player' ? mod.buildPlayerReport(g, b.dataset.v) : mod.buildReport(g);
     shareFile(blob, name, 'Relatório descarregado');
   });
   $('v-shots').addEventListener('click', e => {
