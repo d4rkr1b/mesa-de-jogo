@@ -2,6 +2,7 @@ import { db, P, UI, app, save, refreshP, activeR, replaceAll, flush, TEAMS, team
 import { $, esc, uid, toast, fmtDate, ageOf, pc, sgn, pmCls, today, confirmTap, isConfirming, shareFile } from '../util.js';
 import { stats, isBox, efg, playedIn, blank } from '../stats.js';
 import * as sync from '../sync.js';
+import { preloadReport, reportModule } from '../pdf.js';
 
 const POSITIONS = ['Base', 'Base/Extremo', 'Extremo', 'Extremo/Poste', 'Poste'];
 const STATUS = { 'Disponível': 'good', 'Condicionada': 'warn', 'Lesionada': 'bad', 'Indisponível': 'warn' };
@@ -72,6 +73,7 @@ function formView() {
 
 function fichaView(p) {
   if (!p) return `<div class="card"><p class="hint">Escolhe uma atleta.</p></div>`;
+  preloadReport();
   const age = ageOf(p.birth);
   const facts = [p.pos, age != null ? `${age} anos` : null, p.height ? `${p.height} cm` : null, p.hand ? `mão ${p.hand.toLowerCase()}` : null].filter(Boolean).join(' · ');
   const tags = [...teamsOf(p).map(t => `<span class="pill">${esc(t)}</span>`), p.selecao ? `<span class="pill accent">${esc(p.selecao)}</span>` : ''].join(' ');
@@ -81,7 +83,7 @@ function fichaView(p) {
         <div class="hint" style="font-size:14px">${esc(facts)}</div>
         <div style="margin-top:6px">${tags.trim() || '<span class="hint">Sem equipa: edita a ficha para a escolher.</span>'}</div></div>
       <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
-        <button class="btn-sm" data-a="edit" data-v="${p.id}">Editar ficha</button>
+        <span class="btnrow"><button class="btn-sm" data-a="edit" data-v="${p.id}">Editar ficha</button>${db.games.some(g => g.status === 'final' && playedIn(g, p.id)) ? `<button class="btn-sm go" data-a="pdf" data-v="${p.id}">Relatório PDF</button>` : ''}</span>
         ${p.active === false ? `<button class="btn-sm go" data-a="reactivate" data-v="${p.id}">Voltar ao plantel</button>` : ''}
       </div>
     </div>
@@ -207,6 +209,14 @@ export function init() {
       else { p.active = true; save('roster'); toast(`${p.name} voltou ao plantel`); }
     }
     else if (a === 'open-game') { db.meta.currentGameId = v; save('meta'); UI.view = 'box'; }
+    else if (a === 'pdf') {
+      // relatório da época com os jogos terminados de todas as equipas
+      const mod = reportModule();
+      if (!mod) { preloadReport(); toast('A preparar o relatório… toca outra vez daqui a um segundo.'); return; }
+      const { blob, name } = mod.buildPlayerSeasonReport(v);
+      shareFile(blob, name, 'Relatório descarregado');
+      return;
+    }
     else if (a === 'export') { exportBackup(); return; }
     else if (a === 'login') {
       const email = $('semail').value, pass = $('spass').value;

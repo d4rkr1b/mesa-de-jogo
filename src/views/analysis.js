@@ -2,6 +2,7 @@ import { db, P, UI, app, save, TEAMS, surname, short } from '../state.js';
 import { $, esc, fmtDate, pct, sgn, pmCls, qLabel, pc, toast, shareFile } from '../util.js';
 import { preloadReport, reportModule } from '../pdf.js';
 import { teamAnalysis, zoneTable } from '../analysis.js';
+import { playedIn } from '../stats.js';
 import { ZONES, courtLines, mark } from '../court.js';
 
 /* Aba Análise: dados avançados de uma equipa (Sub18, Sub22, Seniores) e das suas jogadoras, só com os jogos terminados. */
@@ -234,6 +235,8 @@ function playersTable(an) {
 function playerView(an, r) {
   const x = line(r), p = x.p, A = UI.ana;
   preloadReport();
+  // outras equipas com jogos terminados em que jogou: o relatório PDF junta-as todas
+  const others = [...new Set(db.games.filter(g => g.status === 'final' && g.comp !== A.team && playedIn(g, p.id)).map(g => g.comp))];
   const head = `<div class="card ficha-head">
       <span class="bignum">${p.num}</span>
       <div style="min-width:0;flex:1"><h2 style="margin:0 0 4px">${esc(p.name)}</h2>
@@ -255,7 +258,7 @@ function playerView(an, r) {
       ${tile(s1(x.offNet), 'Saldo por 100 posses sem ela', cls(x.offNet))}
       ${tile(s1(x.diff), 'Diferença com e sem ela em campo', cls(x.diff))}
     </div>
-    <p class="legend">Só os jogos dos ${esc(A.team)}. Pontos e +/− contam todos os jogos; o resto, só os jogos com registo ao vivo.</p></div>`;
+    <p class="legend">Só os jogos dos ${esc(A.team)}. Pontos e +/− contam todos os jogos; o resto, só os jogos com registo ao vivo.${others.length ? ` O relatório PDF junta os jogos de todas as equipas em que jogou (${[A.team, ...others].map(esc).join(', ')}).` : ''}</p></div>`;
   const lines = r.lines;
   const labels = lines.map(l => ({ s: fmtDate(l.g.date), t: `${fmtDate(l.g.date)} · vs ${l.g.opponent}` }));
   const chartPts = lineChart('pl-pts', labels, [{ name: 'Pontos', color: C_US, vals: lines.map(l => l.s.pts) }]);
@@ -370,7 +373,7 @@ export function init() {
     else if (a === 'pdf') {
       const mod = reportModule();
       if (!mod) { preloadReport(); toast('A preparar o relatório… toca outra vez daqui a um segundo.'); return; }
-      const { blob, name } = mod.buildPlayerSeasonReport(A.team, val);
+      const { blob, name } = mod.buildPlayerSeasonReport(val);
       shareFile(blob, name, 'Relatório descarregado');
       return;
     }

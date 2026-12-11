@@ -21,7 +21,15 @@ Em **Jogadoras** compara as atletas dessa equipa: pontos, eFG%, TS%, ressaltos, 
 **Relatórios individuais** (PDF só com as estatísticas de uma atleta):
 
 - de um jogo: na **Ficha de jogo**, botão **Relatório individual**, e toca na atleta;
-- da época numa equipa: na **Análise → Jogadoras**, abre a atleta e toca em **Relatório PDF**.
+- da época: na ficha da atleta (**Atletas**) ou na **Análise → Jogadoras**, toca em **Relatório PDF**. Junta os jogos terminados de todas as equipas em que a atleta jogou (Sub18, Sub22, Seniores), com uma tabela por equipa e a equipa de cada jogo.
+
+As folhas saem sempre cheias: o relatório é medido em três tamanhos de letra e fica o que precisa de menos folhas. Quando sobra espaço, entram blocos extra:
+- o gráfico de pontos por jogo;
+- os máximos da época;
+- casa e fora, vitórias e derrotas;
+- a comparação do jogo com a época.
+
+O mapa de lançamentos e o gráfico crescem até ao fundo da folha.
 
 Nos quintetos (separador, relatório de jogo e Análise) aparecem todos os quintetos que jogaram, com uma linha de total: os marcados e sofridos somam o resultado.
 
