@@ -62,12 +62,13 @@ Abre http://localhost:5173.
 
 ## Publicar
 
-A app é publicada no **Cloudflare Pages**, ligado a este repositório: cada `git push` para o ramo `main` publica uma versão nova. Para ligar (uma vez), no painel do Cloudflare: **Workers & Pages → Create application → Pages → Import an existing Git repository**, escolhe o repositório e usa:
+A app é publicada no **Cloudflare Workers**, ligado a este repositório: cada `git push` para o ramo `main` publica uma versão nova. Para ligar (uma vez), no painel do Cloudflare: **Workers & Pages → Create application → Import a repository**, escolhe o repositório e usa:
 
+- Project name: `statsapp` (o mesmo `name` do `wrangler.jsonc`)
 - Build command: `npm run build`
-- Build output directory: `dist`
+- Deploy command: `npx wrangler deploy`
 
-A versão do Node vem do ficheiro `.node-version`. O endereço fica `https://<nome-do-projeto>.pages.dev`.
+O `wrangler.jsonc` diz ao Cloudflare para servir a pasta `dist`, e a versão do Node vem do ficheiro `.node-version`. O endereço fica `https://statsapp.<subdomínio-da-conta>.workers.dev`.
 
 O `.github/workflows/deploy.yml` publica também no GitHub Pages enquanto existir (em **Settings → Pages**, a fonte é **GitHub Actions**).
 

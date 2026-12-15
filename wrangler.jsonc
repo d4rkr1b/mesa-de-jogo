@@ -1,0 +1,9 @@
+// Publicação no Cloudflare Workers: só ficheiros estáticos (a pasta dist do `npm run build`).
+// O nome tem de ser o mesmo do projeto no painel do Cloudflare.
+{
+  "name": "statsapp",
+  "compatibility_date": "2026-09-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}
