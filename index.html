@@ -10,6 +10,21 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Stats App">
+  <script>
+    // Logo a seguir a uma atualização, uma página antiga guardada pode pedir ficheiros que já não existem
+    // (fica em branco, sem estilo). Nesse caso tira o service worker e recarrega uma vez, para vir a versão nova.
+    addEventListener('error', function (e) {
+      var t = e.target, k = 'stats-recover';
+      if (!t || !(t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && t.rel === 'stylesheet'))) return;
+      if (!navigator.onLine || Date.now() - (+sessionStorage.getItem(k) || 0) < 30000) return;
+      sessionStorage.setItem(k, Date.now());
+      var go = function () { location.reload(); };
+      if (!navigator.serviceWorker) return go();
+      navigator.serviceWorker.getRegistrations()
+        .then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })
+        .then(go, go);
+    }, true);
+  </script>
 </head>
 <body>
 <div class="app">
