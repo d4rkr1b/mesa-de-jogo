@@ -1,4 +1,4 @@
-import { P, UI, app, game, db, surname } from '../state.js';
+import { P, UI, app, game, db, surname, mode } from '../state.js';
 import { $, esc, pct, sgn, pmCls, toast, shareFile } from '../util.js';
 import { preloadReport, reportModule } from '../pdf.js';
 import { zone, ZONES, courtLines, mark } from '../court.js';
@@ -56,7 +56,7 @@ function renderBoletim(st) {
   preloadReport();
   $('v-box').innerHTML = `
     <div class="card"><div class="rowline"><h2 style="margin:0">Resumo · vs ${esc(g.opponent)}</h2>
-      <span class="btnrow"><button class="btn-sm" data-boletim="edit">Editar boletim</button>${pdfButtons}</span></div>
+      <span class="btnrow">${mode.viewer ? '' : '<button class="btn-sm" data-boletim="edit">Editar boletim</button>'}${pdfButtons}</span></div>
       <div class="tiles">
         <div class="tile"><div class="v">${t.pts}–${st.opp}</div><div class="k">Resultado</div></div>
         <div class="tile"><div class="v">${t.fgm - t.tpm}</div><div class="k">Lançamentos de 2 marcados</div></div>
@@ -113,7 +113,7 @@ export function renderLineups(st) {
 
 export function init() {
   $('v-box').addEventListener('click', e => {
-    if (e.target.closest('[data-boletim]')) { const g = game(); if (g) { editBox(g.id); app.render(); window.scrollTo(0, 0); } return; }
+    if (e.target.closest('[data-boletim]')) { const g = game(); if (g && !mode.viewer) { editBox(g.id); app.render(); window.scrollTo(0, 0); } return; }
     const b = e.target.closest('[data-report]'); if (!b) return;
     const g = game(); if (!g) return;
     const a = b.dataset.report;

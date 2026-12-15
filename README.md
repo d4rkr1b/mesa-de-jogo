@@ -35,6 +35,22 @@ Nos quintetos (separador, relatório de jogo e Análise) aparecem todos os quint
 
 Funciona sem internet e instala-se no ecrã principal do iPad. Os dados ficam guardados no dispositivo (IndexedDB). A página **Atletas → Cópia de segurança** exporta e importa tudo num ficheiro `.json`.
 
+## Contas
+
+Com uma conta do Supabase, os dados ficam também na nuvem e iguais em todos os dispositivos (**Atletas → Conta e dados**). Há dois tipos de conta:
+
+- **Conta admin** (a tua): faz tudo, como até aqui.
+- **Conta das jogadoras**: uma conta geral, só de consulta, para as atletas e treinadores. Vê os jogos (também os que estão a decorrer, que se vão atualizando sozinhos), a Análise, as fichas de jogo e os relatórios em PDF, de todas as equipas. Não altera nada: não há botões para isso, e as regras do Supabase recusam qualquer gravação, mesmo fora da app. As **notas**, o **estado físico** e a **data de nascimento** das fichas nunca saem da conta admin. Ao terminar a sessão, a cópia dos dados sai do dispositivo.
+
+Para criar a conta das jogadoras (uma vez):
+
+1. No Supabase, em **SQL Editor**, corre o ficheiro `supabase/consulta.sql` (depois do `schema.sql`; pode correr-se mais de uma vez).
+2. Em **Authentication → Users → Add user → Create new user**, cria a conta: um email (não precisa de existir, só serve para entrar) e uma palavra-passe, com **Auto Confirm User** ligado.
+3. Na app, com a tua conta: **Atletas → Conta e dados → Conta das jogadoras**, escreve o email e toca em **Ligar conta**.
+4. Dá às jogadoras o endereço da app, o email e a palavra-passe. Entram em **Já tenho conta**.
+
+No mesmo cartão podes **mudar a palavra-passe** (quem tinha a antiga sai em menos de uma hora) ou **desligar** a conta (deixa logo de ver os dados).
+
 ## Correr no PC
 
 ```bash
@@ -46,17 +62,26 @@ Abre http://localhost:5173.
 
 ## Publicar
 
-Cada `git push` para o ramo `main` publica a app no GitHub Pages (`.github/workflows/deploy.yml`). No repositório, em **Settings → Pages**, a fonte tem de ser **GitHub Actions**.
+A app é publicada no **Cloudflare Pages**, ligado a este repositório: cada `git push` para o ramo `main` publica uma versão nova. Para ligar (uma vez), no painel do Cloudflare: **Workers & Pages → Create application → Pages → Import an existing Git repository**, escolhe o repositório e usa:
+
+- Build command: `npm run build`
+- Build output directory: `dist`
+
+A versão do Node vem do ficheiro `.node-version`. O endereço fica `https://<nome-do-projeto>.pages.dev`.
+
+O `.github/workflows/deploy.yml` publica também no GitHub Pages enquanto existir (em **Settings → Pages**, a fonte é **GitHub Actions**).
 
 ## Estrutura
 
 - `src/main.js`: arranque, cabeçalho, separadores e relógio
-- `src/state.js`: dados, equipas e gravação no dispositivo
+- `src/state.js`: dados, equipas e gravação no dispositivo (a conta de consulta guarda à parte)
 - `src/stats.js`: cálculo das estatísticas (eFG%, TS%, posses, quintetos, leitura automática)
 - `src/analysis.js`: cálculos da aba Análise (quatro fatores, períodos, quintetos da época, uso e saldo com e sem cada atleta)
 - `src/court.js`: geometria do campo FIBA
 - `src/report.js`: relatórios em PDF (de jogo e individuais)
 - `src/pdf.js`: carrega o gerador de PDF antes do toque, para a partilha no iPad
 - `src/sample.js`: dados de exemplo
-- `src/views/`: `games` (época e jogos), `live` (registo), `reports` (ficha, lançamentos, quintetos), `analysis` (análise de equipa e das jogadoras), `athletes` (plantel por equipas, fichas, cópias)
+- `src/sync.js`: sincronização com o Supabase, conta admin e conta de consulta
+- `supabase/schema.sql`, `supabase/consulta.sql`: tabela dos dados e regras de acesso da conta das jogadoras
+- `src/views/`: `games` (época e jogos), `live` (registo), `reports` (ficha, lançamentos, quintetos), `analysis` (análise de equipa e das jogadoras), `athletes` (plantel por equipas, fichas, contas, cópias)
 - `prototipo.html`: o protótipo original, para referência

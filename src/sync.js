@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { get, set, del } from 'idb-keyval';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { db, app, changes, refreshP, saveAll, migrate } from './state.js';
+import { db, UI, app, changes, refreshP, saveAll, migrate, mode, switchMode } from './state.js';
+import { toast } from './util.js';
 
 /*
  * Sincronização por documentos: 'roster' e um 'game:<id>' por jogo.
@@ -10,19 +11,27 @@ import { db, app, changes, refreshP, saveAll, migrate } from './state.js';
  * Diferente localmente = alteração local por enviar; diferente no servidor = alteração remota por aplicar.
  * Se os dois mudaram, ganha a alteração mais recente (hora local da gravação vs hora do servidor).
  * No primeiro acerto de um dispositivo, fica a versão com mais conteúdo.
+ *
+ * Conta de consulta (ligada a uma conta admin na tabela 'viewers'): só recebe os jogos e o plantel público
+ * ('roster:public', sem notas, estado físico nem data de nascimento) e nunca envia nada.
+ * As regras do Supabase (supabase/consulta.sql) garantem o mesmo do lado do servidor.
  */
 
 export const configured = !!(SUPABASE_URL && SUPABASE_KEY);
 const client = configured ? createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } }) : null;
 
 const SKEY = 'sync';
-let S = { hashes: {}, lastPull: null, lastOk: null };
+// estado da sincronização, de uma conta só (uid): outra conta neste dispositivo começa do zero
+const freshS = uid => ({ hashes: {}, lastPull: null, lastOk: null, uid: uid || null });
+let S = freshS();
 let session = null, running = false, again = false, timer = null;
-export const status = { state: configured ? 'signedout' : 'off', message: '', email: null, lastOk: null };
+// papel da sessão atual: { uid, viewer, owner }, perguntado ao servidor
+let role = null;
+export const status = { state: configured ? 'signedout' : 'off', message: '', email: null, lastOk: null, viewer: false };
 const statusListeners = [];
 export const onStatus = fn => statusListeners.push(fn);
 function setStatus(state, message = '') {
-  Object.assign(status, { state, message, email: session ? session.user.email : null, lastOk: S.lastOk });
+  Object.assign(status, { state, message, email: session ? session.user.email : null, lastOk: S.lastOk, viewer: mode.viewer });
   statusListeners.forEach(fn => fn(status));
 }
 
@@ -38,8 +47,12 @@ function hash(v) {
   return (h >>> 0).toString(36) + ':' + s.length;
 }
 
+// o que a conta de consulta pode ver de cada atleta (ficam de fora as notas, o estado físico e a data de nascimento)
+const PUBLIC_FIELDS = ['id', 'num', 'name', 'pos', 'teams', 'active', 'hand', 'height', 'selecao'];
+export const publicRoster = roster => roster.map(p => Object.fromEntries(PUBLIC_FIELDS.filter(k => p[k] !== undefined && p[k] !== null && p[k] !== '').map(k => [k, p[k]])));
+
 function localDocs() {
-  const docs = { roster: db.roster };
+  const docs = { roster: db.roster, 'roster:public': publicRoster(db.roster) };
   db.games.forEach(g => { docs['game:' + g.id] = g; });
   return docs;
 }
@@ -47,6 +60,7 @@ const coarse = key => key.startsWith('game:') ? 'games' : key;
 
 function apply(row) {
   if (row.key === 'roster') db.roster = row.data;
+  else if (row.key === 'roster:public') { if (mode.viewer && !row.deleted) db.roster = row.data; }
   else if (row.key.startsWith('game:')) {
     const id = row.key.slice(5), i = db.games.findIndex(g => g.id === id);
     if (row.deleted) { if (i >= 0) db.games.splice(i, 1); }
@@ -60,6 +74,11 @@ export async function syncNow() {
   if (!navigator.onLine) { setStatus('offline'); return; }
   running = true; setStatus('syncing');
   try {
+    const uidv = session.user.id;
+    if (S.uid && S.uid !== uidv) S = freshS(uidv); else S.uid = uidv;
+    // a conta de consulta volta a perguntar em cada sincronização: a conta admin pode tê-la desligado
+    if (!role || role.uid !== uidv || mode.viewer) { if (!await adoptRole(await askRole())) return; }
+    if (mode.viewer) { await pullViewer(); return; }
     // 1. receber
     let q = client.from('docs').select('key,data,deleted,updated_at');
     if (S.lastPull) q = q.gt('updated_at', S.lastPull);
@@ -129,6 +148,78 @@ export async function syncNow() {
   }
 }
 
+// códigos do Supabase para tabela / função que não existe (ainda não se correu o supabase/consulta.sql)
+const MISSING_TABLE = ['PGRST205', '42P01'], MISSING_FN = ['PGRST202', '42883'];
+
+/* A sessão é de uma conta de consulta? (Sem a tabela 'viewers', ainda não há contas de consulta.) */
+async function askRole() {
+  const uidv = session.user.id;
+  const { data, error } = await client.from('viewers').select('owner_id').eq('viewer_id', uidv).maybeSingle();
+  if (error && !MISSING_TABLE.includes(error.code)) throw error;
+  return { uid: uidv, viewer: !!(data && data.owner_id), owner: data ? data.owner_id : null };
+}
+
+/* Devolve false se a sessão terminou e não há nada a sincronizar. */
+async function adoptRole(r) {
+  if (mode.viewer && !r.viewer) {
+    // era a conta de consulta e a conta admin desligou-a: termina a sessão em vez de passar a enviar dados com ela
+    role = null;
+    await client.auth.signOut();
+    S = freshS(); await del(SKEY);
+    await leaveViewer();
+    toast('Esta conta deixou de ter acesso aos dados.');
+    return false;
+  }
+  role = r;
+  if (r.viewer === mode.viewer) return true;
+  // mudou de papel neste dispositivo: os dados de cada um ficam à parte
+  await switchMode(r.viewer);
+  S = freshS(r.uid);
+  Object.assign(UI, { view: 'games', reportPick: null });
+  app.render();
+  return true;
+}
+
+/* Conta de consulta: recebe os jogos e o plantel público da conta admin; o que vem do servidor manda sempre. */
+async function pullViewer() {
+  let q = client.from('docs').select('key,data,deleted,updated_at').eq('user_id', role.owner);
+  if (S.lastPull) q = q.gt('updated_at', S.lastPull);
+  const { data: rows, error } = await q;
+  if (error) throw error;
+  let changed = !db.meta.started, maxAt = S.lastPull;
+  for (const r of rows) {
+    if (!maxAt || r.updated_at > maxAt) maxAt = r.updated_at;
+    if (r.key === 'roster:public' || r.key.startsWith('game:')) { apply(r); changed = true; }
+  }
+  S.lastPull = maxAt;
+  if (changed) {
+    migrate(); refreshP();
+    Object.assign(db.meta, { started: true, sample: false });
+    if (db.meta.currentGameId && !db.games.some(g => g.id === db.meta.currentGameId)) db.meta.currentGameId = null;
+    saveAll();
+  }
+  S.lastOk = new Date().toISOString();
+  await set(SKEY, S);
+  setStatus('ok');
+  if (changed) {
+    const typing = document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
+    if (!typing) app.render();
+  }
+}
+
+/* Sair da conta de consulta: apaga a cópia dos dados dela e volta aos dados deste dispositivo.
+   (Pode ser chamado duas vezes seguidas, pelo botão e pelo aviso de sessão terminada: faz-se uma vez só.) */
+let leaving = null;
+function leaveViewer() {
+  role = null;
+  if (!mode.viewer) return Promise.resolve();
+  return leaving || (leaving = (async () => {
+    await switchMode(false);
+    Object.assign(UI, { view: 'games', reportPick: null });
+    app.render();
+  })().finally(() => { leaving = null; }));
+}
+
 function schedule(ms = 8000) {
   if (!session || timer) return;
   timer = setTimeout(() => { timer = null; syncNow(); }, ms);
@@ -144,9 +235,23 @@ export async function login(email, password) {
 export async function logout() {
   if (!client) return;
   await client.auth.signOut();
-  S = { hashes: {}, lastPull: null, lastOk: null };
+  S = freshS();
   await del(SKEY);
+  await leaveViewer();
 }
+
+/* ----- Conta das jogadoras (só para a conta admin) ----- */
+const MISSING = 'Falta preparar o Supabase: corre o ficheiro supabase/consulta.sql no SQL Editor.';
+const rpcError = e => MISSING_FN.includes(e.code) || MISSING_TABLE.includes(e.code) ? MISSING : e.message;
+async function rpc(name, args) {
+  if (!client || !session) return { error: 'Entra primeiro com a tua conta.' };
+  const { data, error } = await client.rpc(name, args);
+  return error ? { error: rpcError(error) } : { data };
+}
+export const listViewers = () => rpc('my_viewers');
+export const linkViewer = email => rpc('link_viewer', { p_email: email.trim() });
+export const unlinkViewer = id => rpc('unlink_viewer', { p_viewer: id });
+export const setViewerPassword = (id, password) => rpc('set_viewer_password', { p_viewer: id, p_password: password });
 
 export async function init() {
   if (!client) { setStatus('off'); return; }
@@ -154,7 +259,8 @@ export async function init() {
   changes.listeners.push(key => { if (key !== 'meta') schedule(); });
   client.auth.onAuthStateChange((event, s) => {
     const was = !!session; session = s;
-    if (!s) { setStatus('signedout'); return; }
+    // sessão terminada (aqui ou porque a conta admin mudou a palavra-passe da conta de consulta)
+    if (!s) { setStatus('signedout'); if (mode.viewer) setTimeout(leaveViewer, 0); return; }
     setStatus(status.state === 'signedout' || status.state === 'off' ? 'ok' : status.state);
     if (!was) setTimeout(syncNow, 0);
   });
@@ -165,4 +271,6 @@ export async function init() {
   window.addEventListener('offline', () => setStatus('offline'));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
   setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 30000);
+  // a conta de consulta acompanha um jogo a decorrer mais de perto
+  setInterval(() => { if (mode.viewer && document.visibilityState === 'visible' && db.games.some(g => g.status === 'live')) syncNow(); }, 10000);
 }

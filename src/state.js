@@ -1,4 +1,4 @@
-import { get, set } from 'idb-keyval';
+import { get, set, del } from 'idb-keyval';
 
 /* Todos os dados vivem aqui e são guardados no dispositivo (IndexedDB).
    Os registos de treino das versões antigas ficam guardados à parte ('training') e já não são usados. */
@@ -8,6 +8,13 @@ export const db = {
   meta: { started: false, sample: false, currentGameId: null }
 };
 const KEYS = ['roster', 'games', 'meta'];
+
+/* Conta de consulta (só de leitura): os dados vêm da conta admin e ficam guardados à parte neste dispositivo
+   (com o prefixo 'consulta:'), para nunca se misturarem com os dados de quem regista os jogos. */
+export const mode = { viewer: false };
+const VIEWER_PREFIX = 'consulta:';
+let prefix = '';
+const empty = () => ({ roster: [], games: [], meta: { started: false, sample: false, currentGameId: null } });
 
 /* Equipas (escalões). Cada jogo é de uma equipa; cada atleta pode estar em várias. */
 export const TEAMS = ['Sub18', 'Sub22', 'Seniores'];
@@ -55,17 +62,36 @@ export function save(key) {
 }
 function write(key) {
   delete timers[key];
-  return set(key, db[key]).catch(err => console.error('Erro a guardar', key, err));
+  return set(prefix + key, db[key]).catch(err => console.error('Erro a guardar', key, err));
 }
 export function flush() { return Promise.all(Object.keys(timers).map(k => { clearTimeout(timers[k]); return write(k); })); }
 export function saveAll() { KEYS.forEach(save); }
 
-export async function load() {
-  const vals = await Promise.all(KEYS.map(k => get(k)));
+async function loadStore() {
+  Object.assign(db, empty());
+  const vals = await Promise.all(KEYS.map(k => get(prefix + k)));
   KEYS.forEach((k, i) => { if (vals[i] !== undefined) db[k] = vals[i]; });
   if (migrate()) save('games');
   refreshP();
+}
+
+export async function load() {
+  mode.viewer = (await get('mode')) === 'consulta';
+  prefix = mode.viewer ? VIEWER_PREFIX : '';
+  await loadStore();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+}
+
+/* Passa a mostrar os dados da conta de consulta (viewer = true) ou os do admin (false).
+   Ao sair da conta de consulta, a cópia dos dados dela é apagada deste dispositivo. */
+export async function switchMode(viewer) {
+  await flush();
+  if (!viewer) await Promise.all(KEYS.map(k => del(VIEWER_PREFIX + k)));
+  mode.viewer = viewer; prefix = viewer ? VIEWER_PREFIX : '';
+  await set('mode', viewer ? 'consulta' : 'admin');
+  await loadStore();
+  // um dispositivo que só serviu para consultar volta ao ecrã de boas-vindas
+  if (!viewer && db.meta.started && !db.meta.sample && !db.roster.length && !db.games.length) { db.meta.started = false; save('meta'); }
 }
 
 export function replaceAll(data) {

@@ -6,7 +6,7 @@ import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import './styles.css';
 
-import { db, UI, app, save, load, game } from './state.js';
+import { db, UI, app, save, load, game, mode } from './state.js';
 import { $, esc, toast, fmtClock, confirmTap, isConfirming } from './util.js';
 import { stats, isBox } from './stats.js';
 import * as live from './views/live.js';
@@ -21,7 +21,7 @@ function renderSyncChip(s) {
   const chip = $('syncChip');
   chip.hidden = s.state === 'off' || !db.meta.started;
   chip.className = 'syncchip ' + s.state;
-  chip.innerHTML = `<i></i>${SYNC_LABEL[s.state] || ''}`;
+  chip.innerHTML = `<i></i>${mode.viewer ? 'Só consulta · ' : ''}${SYNC_LABEL[s.state] || ''}`;
 }
 
 const GAME_VIEWS = ['live', 'box', 'shots', 'lineups'];
@@ -37,6 +37,7 @@ function pips(n) {
 
 function renderHeader(g, st) {
   const box = isBox(g);
+  document.body.classList.toggle('consulta', mode.viewer);
   const showBoard = !!g && !box && GAME_VIEWS.includes(UI.view);
   document.querySelector('.board').hidden = !showBoard;
   if (showBoard) {
@@ -52,7 +53,7 @@ function renderHeader(g, st) {
   }
   document.querySelectorAll('#tabs .tab').forEach(t => {
     t.setAttribute('aria-selected', t.dataset.view === UI.view);
-    if (GAME_VIEWS.includes(t.dataset.view)) t.hidden = !g || (box && NO_BOX_VIEWS.includes(t.dataset.view));
+    if (GAME_VIEWS.includes(t.dataset.view)) t.hidden = !g || (box && NO_BOX_VIEWS.includes(t.dataset.view)) || (mode.viewer && t.dataset.view === 'live');
   });
   $('sampleChip').hidden = !db.meta.sample;
   renderSyncChip(sync.status);
@@ -60,7 +61,9 @@ function renderHeader(g, st) {
   const gc = $('gameChip');
   if (g && GAME_VIEWS.includes(UI.view)) {
     const fin = g.status === 'final';
-    gc.innerHTML = `<b>vs ${esc(g.opponent)}</b>${box
+    gc.innerHTML = `<b>vs ${esc(g.opponent)}</b>${mode.viewer
+      ? `<span class="pill ${box || fin ? '' : 'warn'}">${box ? 'Boletim' : fin ? 'Terminado' : 'A decorrer'}</span>`
+      : box
       ? '<span class="pill">Boletim</span><button class="btn-ghost" data-end="edit">Editar boletim</button>'
       : fin
       ? '<span class="pill">Terminado</span><button class="btn-ghost" data-end="reopen">Reabrir</button>'
@@ -74,6 +77,8 @@ function render() {
   let g = game();
   if (GAME_VIEWS.includes(UI.view) && !g) UI.view = 'games';
   if (isBox(g) && NO_BOX_VIEWS.includes(UI.view)) UI.view = 'box';
+  // a conta de consulta não regista: um jogo a decorrer abre na Ficha de jogo
+  if (mode.viewer && UI.view === 'live') UI.view = 'box';
   const st = g ? stats(g) : null;
   renderHeader(g, st);
   if (UI.view === 'games') games.render();
@@ -90,7 +95,7 @@ function initShell() {
   $('tabs').addEventListener('click', e => {
     const t = e.target.closest('[data-view]');
     if (t) { UI.view = t.dataset.view; UI.pending = null; render(); window.scrollTo(0, 0); return; }
-    const end = e.target.closest('[data-end]'); if (!end) return;
+    const end = e.target.closest('[data-end]'); if (!end || mode.viewer) return;
     const g = game(); if (!g) return;
     if (end.dataset.end === 'edit') { games.editBox(g.id); render(); window.scrollTo(0, 0); return; }
     if (end.dataset.end === 'end') {
@@ -101,10 +106,10 @@ function initShell() {
     render();
   });
   $('qsel').addEventListener('click', e => {
-    const b = e.target.closest('[data-q]'); const g = game(); if (!b || !g) return;
+    const b = e.target.closest('[data-q]'); const g = game(); if (!b || !g || mode.viewer) return;
     g.q = +b.dataset.q; g.clock = g.q > 4 ? 300 : 600; UI.running = false; save('games'); render();
   });
-  $('clock').addEventListener('click', () => { if (game()) { UI.running = !UI.running; render(); } });
+  $('clock').addEventListener('click', () => { if (game() && !mode.viewer) { UI.running = !UI.running; render(); } });
   $('syncChip').addEventListener('click', () => { UI.view = 'atl'; UI.atl.sub = 'dados'; render(); });
   sync.onStatus(s => {
     renderSyncChip(s);

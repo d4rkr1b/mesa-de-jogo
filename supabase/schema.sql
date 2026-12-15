@@ -1,6 +1,7 @@
 -- Mesa de Jogo: tabela única de documentos sincronizados.
 -- Cada linha é um documento do utilizador: 'roster', 'training' ou 'game:<id>'.
 -- Corre este ficheiro uma vez no SQL Editor do Supabase.
+-- Para a conta das jogadoras (só consulta), corre depois o supabase/consulta.sql.
 
 create table if not exists public.docs (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,

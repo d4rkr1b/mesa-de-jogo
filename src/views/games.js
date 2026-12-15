@@ -1,4 +1,4 @@
-import { db, P, UI, app, save, activeR, surname, replaceAll, TEAMS, inTeam } from '../state.js';
+import { db, P, UI, app, save, activeR, surname, replaceAll, TEAMS, inTeam, mode } from '../state.js';
 import { $, esc, uid, toast, fmtDate, today, pct, qLabel, confirmTap, isConfirming } from '../util.js';
 import { stats, isBox, boxPts, efg, ts } from '../stats.js';
 import { sampleRoster, sampleGames } from '../sample.js';
@@ -15,7 +15,7 @@ const emptyLine = () => Object.fromEntries(BOX.map(([k]) => [k, '']));
 const blankParts = () => [0, 1, 2, 3].map(() => ({ us: '', them: '' }));
 
 export function render() {
-  if (!db.meta.started) { $('v-games').innerHTML = welcome(); return; }
+  if (!db.meta.started) { $('v-games').innerHTML = mode.viewer ? '<div class="card"><h2>A carregar…</h2><p class="hint">A trazer os jogos da nuvem. É preciso internet da primeira vez.</p></div>' : welcome(); return; }
   const G = UI.games;
   $('v-games').innerHTML = (G.creating ? gameForm() : '') + season() + list();
   if (G.creating && G.draft.kind === 'boletim') refreshBox();
@@ -29,7 +29,7 @@ function welcome() {
       <button class="choice primary" data-g="start-empty"><b>Começar a sério</b><span>Começa vazia. Adicionas as atletas de cada equipa e começas a registar jogos.</span></button>
       <button class="choice" data-g="start-sample"><b>Experimentar com exemplos</b><span>Plantel e 4 jogos inventados, um deles só com o boletim. Podes apagá-los depois em Atletas → Conta e dados.</span></button>
     </div>
-    ${sync.configured ? '<button class="choice" data-g="start-login"><b>Já tenho conta</b><span>Entra com o teu email para trazer os dados que já estão na nuvem (por exemplo, os do iPad).</span></button>' : ''}
+    ${sync.configured ? '<button class="choice" data-g="start-login"><b>Já tenho conta</b><span>Entra com o teu email para trazer os dados que já estão na nuvem (por exemplo, os do iPad). Também para a conta das jogadoras, só de consulta.</span></button>' : ''}
   </div>`;
 }
 
@@ -178,7 +178,7 @@ function season() {
   return `<div class="card">
     <div class="rowline"><h2>Época</h2>
       <span class="btnrow"><span class="seg">${['Todos', ...COMPS].map(c => `<button data-g="filter" data-v="${c}" aria-pressed="${G.filter === c}">${c}</button>`).join('')}</span>
-      ${G.creating ? '' : '<button class="btn-sm go" data-g="new">+ Novo jogo</button>'}</span></div>
+      ${G.creating || mode.viewer ? '' : '<button class="btn-sm go" data-g="new">+ Novo jogo</button>'}</span></div>
     ${fin.length ? `<div class="tiles">
       <div class="tile"><div class="v">${w}–${l}</div><div class="k">Vitórias–derrotas (${fin.length} jogos)</div></div>
       <div class="tile"><div class="v">${(sum(fin, 'pts') / n).toFixed(1)}</div><div class="k">Pontos marcados por jogo</div></div>
@@ -205,20 +205,22 @@ function list() {
       <td>${esc(g.comp)}</td>
       <td>${res}<span class="result">${us}–${them}</span></td>
       <td>${isBox(g) ? '<span class="pill">Boletim</span>' : fin ? '<span class="pill">Terminado</span>' : '<span class="pill warn">A decorrer</span>'}</td>
-      <td><button class="btn-ghost ${isConfirming(key) ? 'confirm' : ''}" data-g="delete" data-v="${g.id}">${isConfirming(key) ? 'Apagar?' : '×'}</button></td>
+      ${mode.viewer ? '' : `<td><button class="btn-ghost ${isConfirming(key) ? 'confirm' : ''}" data-g="delete" data-v="${g.id}">${isConfirming(key) ? 'Apagar?' : '×'}</button></td>`}
     </tr>`;
   }).join('');
   return `<div class="card"><h2>Jogos</h2><div class="tablewrap"><table>
-    <thead><tr><th>Data</th><th style="text-align:left">Adversário</th><th>Comp.</th><th>Resultado</th><th>Estado</th><th></th></tr></thead>
-    <tbody>${rows || '<tr><td colspan="6">Ainda sem jogos. Toca em "+ Novo jogo" para começar.</td></tr>'}</tbody></table></div>
-    <p class="legend">Toca num jogo para o abrir. Os jogos a decorrer abrem no Registo; os terminados e os de boletim, na Ficha de jogo.</p></div>`;
+    <thead><tr><th>Data</th><th style="text-align:left">Adversário</th><th>Comp.</th><th>Resultado</th><th>Estado</th>${mode.viewer ? '' : '<th></th>'}</tr></thead>
+    <tbody>${rows || `<tr><td colspan="6">${mode.viewer ? 'Ainda sem jogos.' : 'Ainda sem jogos. Toca em "+ Novo jogo" para começar.'}</td></tr>`}</tbody></table></div>
+    <p class="legend">${mode.viewer
+      ? 'Toca num jogo para ver a Ficha de jogo. Os jogos a decorrer vão-se atualizando sozinhos enquanto a app está aberta.'
+      : 'Toca num jogo para o abrir. Os jogos a decorrer abrem no Registo; os terminados e os de boletim, na Ficha de jogo.'}</p></div>`;
 }
 
 function openGame(id) {
   const g = db.games.find(x => x.id === id); if (!g) return;
   db.meta.currentGameId = id; save('meta');
   Object.assign(UI, { selected: null, pending: null, subMode: false, running: false, shotFilter: 'team' });
-  UI.view = g.status === 'final' ? 'box' : 'live';
+  UI.view = g.status === 'final' || mode.viewer ? 'box' : 'live';
 }
 
 export function init() {
@@ -226,6 +228,8 @@ export function init() {
   vg.addEventListener('click', e => {
     const b = e.target.closest('[data-g]'); if (!b) return;
     const G = UI.games, a = b.dataset.g, v = b.dataset.v;
+    // a conta de consulta só abre e filtra jogos
+    if (mode.viewer && a !== 'open' && a !== 'filter') return;
     if (a === 'start-empty') { startEmpty(); UI.view = 'atl'; toast('Começa por adicionar as atletas do plantel'); }
     else if (a === 'start-login') { startEmpty(); UI.view = 'atl'; Object.assign(UI.atl, { sub: 'dados', editing: null }); }
     else if (a === 'start-sample') {

@@ -31,6 +31,8 @@
   .qsel{display:flex;gap:4px}
   .qsel button{font-family:var(--display);font-weight:600;font-size:14px;min-width:34px;height:26px;border-radius:6px;background:var(--raise);color:var(--mute)}
   .qsel button[aria-pressed="true"]{background:var(--ink);color:var(--ground)}
+  /* conta de consulta: o período e o relógio só se veem */
+  .consulta .qsel button, .consulta #clock{pointer-events:none;cursor:default}
   .clock{font-family:var(--display);font-weight:700;font-size:34px;line-height:1;font-variant-numeric:tabular-nums;padding:2px 14px;border-radius:8px;display:flex;align-items:center;gap:8px}
   .clock .dot{width:9px;height:9px;border-radius:50%;background:var(--faint)}
   .clock.run .dot{background:var(--made)}
@@ -276,4 +278,8 @@
   .ctip .tr i{width:12px;border-top:2px solid}
   .ctip .tr b{color:var(--ink);font-size:14px;font-variant-numeric:tabular-nums}
   .loginform{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end;max-width:720px}
+  .vwrow{display:flex;flex-direction:column;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .vwrow .loginform{grid-template-columns:minmax(0,1fr) auto auto}
+  .loginform.vwform{grid-template-columns:minmax(0,1fr) auto}
+  @media (max-width:560px){ .vwrow .loginform, .loginform.vwform{grid-template-columns:1fr} }
   @media (max-width:560px){ .loginform{grid-template-columns:1fr} }
