@@ -1,14 +1,13 @@
 import { db, P, UI, app, save, TEAMS, surname, short } from '../state.js';
 import { $, esc, fmtDate, pct, sgn, pmCls, qLabel, pc, toast, shareFile } from '../util.js';
 import { preloadReport, reportModule } from '../pdf.js';
-import { teamAnalysis, zoneTable } from '../analysis.js';
+import { teamAnalysis } from '../analysis.js';
 import { playedIn } from '../stats.js';
-import { ZONES, courtLines, mark } from '../court.js';
+import { ZONES } from '../court.js';
+import { C_US, C_THEM, lineChart, bindCharts, shotsCard } from './charts.js';
 
 /* Aba Análise: dados avançados de uma equipa (Sub18, Sub22, Seniores) e das suas jogadoras, só com os jogos terminados. */
 
-// cores dos gráficos (validadas para daltonismo sobre o fundo escuro): nós a laranja, o adversário a azul
-const C_US = '#D4882C', C_THEM = '#5A93E8';
 const f1 = v => v == null || !isFinite(v) ? '–' : (Math.abs(v) < .05 ? 0 : v).toFixed(1);
 const s1 = v => v == null || !isFinite(v) ? '–' : (v >= .05 ? '+' : '') + f1(v);
 const cls = v => v == null ? '' : pmCls(Math.round(v * 10));
@@ -24,7 +23,6 @@ export function render() {
   const A = UI.ana;
   if (!TEAMS.includes(A.team)) A.team = defaultTeam();
   const an = teamAnalysis(A.team);
-  charts = {};
   const nb = an.n - an.nl;
   const head = `<div class="card"><div class="rowline" style="margin:0"><h2>Análise</h2>
       <span class="btnrow"><span class="seg big-seg">${TEAMS.map(t => `<button data-n="team" data-v="${t}" aria-pressed="${A.team === t}">${t}</button>`).join('')}</span>
@@ -121,22 +119,6 @@ function periodsCard(an) {
     <thead><tr><th>Período</th><th>Marcados</th><th>Sofridos</th><th>Saldo</th><th>Ganhos–perdidos</th><th>Jogos</th></tr></thead>
     <tbody>${rows}</tbody></table></div>
     <p class="legend">Média por jogo. Os jogos só com boletim entram se tiverem os parciais.</p></div>`;
-}
-
-function shotsCard(shots, n, title) {
-  if (!shots.length) return '';
-  const z = zoneTable(shots), m = shots.filter(e => e.made).length;
-  const rows = Object.keys(ZONES).map(k => {
-    const v = z[k], pv = k === 'c3' || k === 'a3' ? 3 : 2;
-    return `<tr><td>${ZONES[k]}</td><td>${v.m}/${v.a}</td><td>${pct(v.m, v.a)}</td><td>${v.a ? (v.m * pv / v.a).toFixed(2) : '–'}</td><td>${pct(v.a, shots.length)}</td></tr>`;
-  }).join('');
-  return `<div class="card"><h2>${title}</h2><div class="shotlayout">
-    <svg class="dense" viewBox="-2 -2 154 144" aria-label="Mapa de lançamentos">${courtLines()}${shots.map(e => mark(e)).join('')}</svg>
-    <div>
-      <div class="tiles" style="margin-bottom:12px">${tile(`${m}/${shots.length}`, `Lançamentos de campo · ${pct(m, shots.length)} · ${games(n)}`)}</div>
-      <div class="tablewrap"><table><thead><tr><th>Zona</th><th>Conv./Tent.</th><th>%</th><th>Pts/lanç.</th><th>Dos lanç.</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="legend">● cesto · ✕ falhado. "Dos lanç." é a parte dos lançamentos tentados dessa zona. "Pts/lanç." compara zonas com valores diferentes: um triplo a 33% vale o mesmo que um lançamento de 2 a 50%.</p>
-    </div></div></div>`;
 }
 
 const nums = l => l.on.map(i => P[i] ? P[i].num : '?').join('-');
@@ -282,75 +264,6 @@ function playerView(an, r) {
   return head + tiles + evo + shotsCard(shots, r.nl, 'Lançamento') + log;
 }
 
-/* ---------- Gráfico de linhas ----------
-   Um só eixo; legenda quando há mais de uma série; o valor do último jogo ao lado da linha;
-   tocar ou passar o rato mostra os números desse jogo. Os jogos sem o número (ex.: boletim no eFG%) ficam em branco. */
-let charts = {};
-const CH = 190, CL = 36, CR = 46, CT = 12, CB = 24;
-// desenhado à largura real do cartão (altura fixa), para o texto ficar sempre do mesmo tamanho
-const chartWidth = () => { const w = $('v-ana').clientWidth; return w ? Math.max(300, Math.min(1100, w - 34)) : 640; };
-
-function lineChart(id, labels, series, { unit = '' } = {}) {
-  const CW = chartWidth();
-  const all = series.flatMap(s => s.vals).filter(v => v != null);
-  if (!all.length) return '<p class="hint">Sem dados ainda.</p>';
-  const max = Math.max(...all, 1);
-  const step = [1, 2, 5, 10, 20, 25, 50, 100].find(s => max / s <= 4) || 100;
-  const top = Math.ceil(max / step) * step;
-  const n = labels.length, w = CW - CL - CR, dx = n > 1 ? w / (n - 1) : w;
-  const X = i => n > 1 ? CL + i * dx : CL + w / 2;
-  const Y = v => CT + (CH - CT - CB) * (1 - v / top);
-  charts[id] = { labels, series, unit, n, dx, X, W: CW };
-  let svg = '';
-  for (let v = 0; v <= top; v += step) svg += `<line class="cg" x1="${CL}" x2="${CW - CR}" y1="${Y(v)}" y2="${Y(v)}"/><text class="cy" x="${CL - 6}" y="${Y(v) + 4}" text-anchor="end">${v}${unit}</text>`;
-  const every = Math.ceil(n / 8);
-  labels.forEach((l, i) => { if (i % every === 0 || i === n - 1) svg += `<text class="cx" x="${X(i)}" y="${CH - 6}" text-anchor="middle">${esc(l.s)}</text>`; });
-  svg += `<line class="xh" x1="0" x2="0" y1="${CT}" y2="${CH - CB}" visibility="hidden"/>`;
-  series.forEach(s => {
-    let d = '', pen = false;
-    s.vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`; pen = true; });
-    svg += `<path class="cl" d="${d}" stroke="${s.color}"/>`;
-    s.vals.forEach((v, i) => { if (v != null) svg += `<circle class="cm" cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="4" fill="${s.color}"/>`; });
-  });
-  // valor do último jogo, só se as séries não ficarem por cima umas das outras
-  const ends = series.map(s => s.vals[n - 1]).filter(v => v != null);
-  const apart = ends.every((v, i) => ends.every((u, j) => i === j || Math.abs(Y(v) - Y(u)) >= 13));
-  if (apart) series.forEach(s => { const v = s.vals[n - 1]; if (v != null) svg += `<text class="cv" x="${X(n - 1) + 9}" y="${Y(v) + 4}">${v}${unit}</text>`; });
-  labels.forEach((_, i) => {
-    const x0 = Math.max(CL - 10, X(i) - dx / 2), x1 = Math.min(CW - CR + 10, X(i) + dx / 2);
-    svg += `<rect class="chit" data-ci="${i}" x="${x0}" y="0" width="${Math.max(1, x1 - x0)}" height="${CH}"/>`;
-  });
-  const legend = series.length > 1 ? `<div class="clegend">${series.map(s => `<span><i style="border-color:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>` : '';
-  return `<div class="chart" data-chart="${id}">${legend}<svg viewBox="0 0 ${CW} ${CH}" role="img" aria-label="${esc(series.map(s => s.name).join(' e '))} por jogo">${svg}</svg><div class="ctip" hidden></div></div>`;
-}
-
-function showTip(hit) {
-  const box = hit.closest('.chart'), c = charts[box.dataset.chart]; if (!c) return;
-  const i = +hit.dataset.ci, svg = box.querySelector('svg'), tip = box.querySelector('.ctip'), xh = box.querySelector('.xh');
-  xh.setAttribute('x1', c.X(i)); xh.setAttribute('x2', c.X(i)); xh.setAttribute('visibility', 'visible');
-  tip.replaceChildren();
-  const h = document.createElement('div'); h.className = 'th'; h.textContent = c.labels[i].t; tip.appendChild(h);
-  c.series.forEach(s => {
-    const row = document.createElement('div'); row.className = 'tr';
-    const k = document.createElement('i'); k.style.borderColor = s.color;
-    const b = document.createElement('b'); b.textContent = s.vals[i] == null ? '–' : s.vals[i] + c.unit;
-    const t = document.createElement('span'); t.textContent = s.name;
-    row.append(k, b, t); tip.appendChild(row);
-  });
-  tip.hidden = false;
-  const scale = svg.getBoundingClientRect().width / c.W, px = c.X(i) * scale, wrap = box.getBoundingClientRect().width;
-  const left = px > wrap * .6 ? px - tip.offsetWidth - 12 : px + 12;
-  tip.style.left = Math.max(0, left) + 'px';
-  tip.style.top = (box.querySelector('.clegend') ? 22 : 0) + 'px';
-}
-function hideTips(except) {
-  $('v-ana').querySelectorAll('.chart').forEach(b => {
-    if (b === except) return;
-    b.querySelector('.ctip').hidden = true;
-    b.querySelector('.xh').setAttribute('visibility', 'hidden');
-  });
-}
-
 function openGame(id) {
   if (!db.games.some(g => g.id === id)) return;
   db.meta.currentGameId = id; save('meta');
@@ -380,13 +293,7 @@ export function init() {
     else return;
     app.render(); window.scrollTo(0, 0); v.scrollTop = 0;
   });
-  const hover = e => {
-    const hit = e.target.closest && e.target.closest('.chit');
-    if (hit) { hideTips(hit.closest('.chart')); showTip(hit); } else hideTips();
-  };
-  v.addEventListener('pointermove', hover);
-  v.addEventListener('pointerdown', hover);
-  v.addEventListener('pointerleave', () => hideTips());
+  bindCharts(v);
   // ao rodar o iPad, volta a desenhar os gráficos à nova largura
   let t;
   window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (UI.view === 'ana') app.render(); }, 200); });

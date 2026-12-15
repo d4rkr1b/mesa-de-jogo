@@ -43,7 +43,9 @@ export const UI = {
   view: 'games', reportPick: null,
   selected: null, pending: null, subMode: false, draft: null, running: false, shotFilter: 'team',
   games: { creating: false, editing: null, filter: 'Todos', draft: null },
-  atl: { sub: 'plantel', sel: null, editing: null, newTeam: null },
+  atl: { sub: 'plantel', sel: null, editing: null, newTeam: null,
+    // filtros da ficha da atleta
+    f: { team: 'all', range: 'all', mode: 'avg', stat: 'pts', shots: 'all', sort: 'date', dir: -1 } },
   ana: { team: null, sub: 'equipa', sel: null, sort: 'pts' }
 };
 

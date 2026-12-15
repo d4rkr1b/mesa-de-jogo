@@ -15,21 +15,30 @@ const emptyLine = () => Object.fromEntries(BOX.map(([k]) => [k, '']));
 const blankParts = () => [0, 1, 2, 3].map(() => ({ us: '', them: '' }));
 
 export function render() {
-  if (!db.meta.started) { $('v-games').innerHTML = mode.viewer ? '<div class="card"><h2>A carregar…</h2><p class="hint">A trazer os jogos da nuvem. É preciso internet da primeira vez.</p></div>' : welcome(); return; }
+  if (!db.meta.started) { $('v-games').innerHTML = sync.configured ? loading() : welcome(); return; }
   const G = UI.games;
   $('v-games').innerHTML = (G.creating ? gameForm() : '') + season() + list();
   if (G.creating && G.draft.kind === 'boletim') refreshBox();
 }
 
+/* Logo a seguir a entrar: os dados ainda vêm da nuvem. */
+function loading() {
+  const s = sync.status, failed = s.state === 'error' || s.state === 'offline';
+  return `<div class="card"><h2>${failed ? 'Ainda sem dados' : 'A carregar…'}</h2>
+    <p class="hint">${s.state === 'offline' ? 'Sem internet. Da primeira vez, os dados só chegam com internet.'
+      : s.state === 'error' ? `Não foi possível trazer os dados${s.message ? ` (${esc(s.message)})` : ''}. A app volta a tentar sozinha.`
+      : 'A trazer os dados da nuvem.'}</p>
+    ${failed ? `<button class="btn-ghost" data-g="logout">Terminar sessão</button>` : ''}</div>`;
+}
+
 function welcome() {
   return `<div class="welcome">
-    <h1>Mesa de Jogo</h1>
+    <h1>Stats App</h1>
     <p>Estatísticas de jogo ao vivo e fichas das atletas. Tudo fica guardado neste dispositivo e funciona sem internet no pavilhão.</p>
     <div class="choices">
       <button class="choice primary" data-g="start-empty"><b>Começar a sério</b><span>Começa vazia. Adicionas as atletas de cada equipa e começas a registar jogos.</span></button>
       <button class="choice" data-g="start-sample"><b>Experimentar com exemplos</b><span>Plantel e 4 jogos inventados, um deles só com o boletim. Podes apagá-los depois em Atletas → Conta e dados.</span></button>
     </div>
-    ${sync.configured ? '<button class="choice" data-g="start-login"><b>Já tenho conta</b><span>Entra com o teu email para trazer os dados que já estão na nuvem (por exemplo, os do iPad). Também para a conta das jogadoras, só de consulta.</span></button>' : ''}
   </div>`;
 }
 
@@ -229,9 +238,9 @@ export function init() {
     const b = e.target.closest('[data-g]'); if (!b) return;
     const G = UI.games, a = b.dataset.g, v = b.dataset.v;
     // a conta de consulta só abre e filtra jogos
-    if (mode.viewer && a !== 'open' && a !== 'filter') return;
+    if (mode.viewer && a !== 'open' && a !== 'filter' && a !== 'logout') return;
+    if (a === 'logout') { sync.logout().then(err => { if (err) toast(err); app.render(); }); return; }
     if (a === 'start-empty') { startEmpty(); UI.view = 'atl'; toast('Começa por adicionar as atletas do plantel'); }
-    else if (a === 'start-login') { startEmpty(); UI.view = 'atl'; Object.assign(UI.atl, { sub: 'dados', editing: null }); }
     else if (a === 'start-sample') {
       replaceAll({ roster: sampleRoster(), games: sampleGames(), meta: { started: true, sample: true, currentGameId: 'g3' } });
     }

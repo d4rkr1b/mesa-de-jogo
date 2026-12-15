@@ -1,8 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { get, set, del } from 'idb-keyval';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { db, UI, app, changes, refreshP, saveAll, migrate, mode, switchMode } from './state.js';
-import { toast } from './util.js';
+import { db, UI, app, changes, refreshP, save, saveAll, replaceAll, flush, migrate, mode, switchMode } from './state.js';
+import { toast, ageOf } from './util.js';
 
 /*
  * Sincronização por documentos: 'roster' e um 'game:<id>' por jogo.
@@ -15,6 +15,9 @@ import { toast } from './util.js';
  * Conta de consulta (ligada a uma conta admin na tabela 'viewers'): só recebe os jogos e o plantel público
  * ('roster:public', sem notas, estado físico nem data de nascimento) e nunca envia nada.
  * As regras do Supabase (supabase/consulta.sql) garantem o mesmo do lado do servidor.
+ *
+ * Os dados de admin neste dispositivo são de uma conta só (meta.owner): outra conta que entre aqui
+ * começa do zero e nunca envia os dados da anterior. Ao terminar a sessão, os dados saem do dispositivo.
  */
 
 export const configured = !!(SUPABASE_URL && SUPABASE_KEY);
@@ -27,13 +30,26 @@ let S = freshS();
 let session = null, running = false, again = false, timer = null;
 // papel da sessão atual: { uid, viewer, owner }, perguntado ao servidor
 let role = null;
-export const status = { state: configured ? 'signedout' : 'off', message: '', email: null, lastOk: null, viewer: false };
+// ready: já se sabe se há sessão (até lá, a app não mostra a página de entrada nem os dados)
+export const status = { state: configured ? 'signedout' : 'off', message: '', email: null, lastOk: null, viewer: false, ready: !configured };
 const statusListeners = [];
 export const onStatus = fn => statusListeners.push(fn);
 function setStatus(state, message = '') {
-  Object.assign(status, { state, message, email: session ? session.user.email : null, lastOk: S.lastOk, viewer: mode.viewer });
+  const email = session ? session.user.email : (storedSession() || {}).user?.email || null;
+  Object.assign(status, { state, message, email, lastOk: S.lastOk, viewer: mode.viewer });
   statusListeners.forEach(fn => fn(status));
 }
+
+/* A sessão que o Supabase guardou neste browser. Fica guardada sem internet, mesmo quando ainda não se
+   conseguiu renovar; só sai quando se termina a sessão ou quando o servidor a recusa. */
+function storedSession() {
+  try {
+    const k = Object.keys(localStorage).find(x => /^sb-.+-auth-token$/.test(x));
+    return k ? JSON.parse(localStorage.getItem(k)) : null;
+  } catch { return null; }
+}
+/* Há conta neste dispositivo? Sem internet, a sessão pode estar por confirmar: a app continua aberta. */
+export const signedIn = () => !configured || !!session || !!storedSession();
 
 /* JSON com chaves ordenadas: o Postgres reordena as chaves do jsonb */
 function stable(v) {
@@ -47,9 +63,15 @@ function hash(v) {
   return (h >>> 0).toString(36) + ':' + s.length;
 }
 
-// o que a conta de consulta pode ver de cada atleta (ficam de fora as notas, o estado físico e a data de nascimento)
-const PUBLIC_FIELDS = ['id', 'num', 'name', 'pos', 'teams', 'active', 'hand', 'height', 'selecao'];
-export const publicRoster = roster => roster.map(p => Object.fromEntries(PUBLIC_FIELDS.filter(k => p[k] !== undefined && p[k] !== null && p[k] !== '').map(k => [k, p[k]])));
+// o que a conta de consulta pode ver de cada atleta: a idade em vez da data de nascimento,
+// e nada das notas, do estado físico, da seleção, da altura nem da mão
+const PUBLIC_FIELDS = ['id', 'num', 'name', 'pos', 'teams', 'active'];
+export const publicRoster = roster => roster.map(p => {
+  const o = Object.fromEntries(PUBLIC_FIELDS.filter(k => p[k] !== undefined && p[k] !== null && p[k] !== '').map(k => [k, p[k]]));
+  const age = ageOf(p.birth);
+  if (age != null) o.age = age;
+  return o;
+});
 
 function localDocs() {
   const docs = { roster: db.roster, 'roster:public': publicRoster(db.roster) };
@@ -79,6 +101,12 @@ export async function syncNow() {
     // a conta de consulta volta a perguntar em cada sincronização: a conta admin pode tê-la desligado
     if (!role || role.uid !== uidv || mode.viewer) { if (!await adoptRole(await askRole())) return; }
     if (mode.viewer) { await pullViewer(); return; }
+    if (db.meta.owner && db.meta.owner !== uidv) {
+      // dados de outra conta neste dispositivo (a sessão dela acabou sem passar por "Terminar sessão"):
+      // não se misturam nem se enviam para esta conta
+      replaceAll({ roster: [], games: [], meta: { started: false, sample: false, currentGameId: null } });
+      S = freshS(uidv);
+    }
     // 1. receber
     let q = client.from('docs').select('key,data,deleted,updated_at');
     if (S.lastPull) q = q.gt('updated_at', S.lastPull);
@@ -132,6 +160,8 @@ export async function syncNow() {
       }
     }
 
+    // os dados deste dispositivo passam a ser desta conta
+    if (db.meta.owner !== uidv || !db.meta.started) { Object.assign(db.meta, { owner: uidv, started: true }); save('meta'); changed = true; }
     S.lastOk = new Date().toISOString();
     await set(SKEY, S);
     setStatus('ok');
@@ -232,12 +262,37 @@ export async function login(email, password) {
   return null;
 }
 
+/* Alterações deste dispositivo que ainda não foram para a nuvem. */
+function pendingCount() {
+  if (mode.viewer || db.meta.sample || !db.meta.started) return 0;
+  const now = localDocs();
+  let n = Object.entries(now).filter(([key, data]) => S.hashes[key] !== hash(data)).length;
+  n += Object.keys(S.hashes).filter(key => key.startsWith('game:') && !now[key] && S.hashes[key] !== 'deleted').length;
+  return n;
+}
+
+/* Terminar sessão: antes, o que falta vai para a nuvem (se não for possível, não sai); depois, os dados saem
+   deste dispositivo. Devolve uma mensagem se não saiu. */
 export async function logout() {
-  if (!client) return;
-  await client.auth.signOut();
+  if (!client) return null;
+  if (!mode.viewer) {
+    if (session) {
+      while (running) await new Promise(r => setTimeout(r, 100));
+      await syncNow();
+    }
+    if (pendingCount()) return 'Há alterações que ainda não foram para a nuvem. Liga-te à internet e espera por "Sincronizado" antes de terminar a sessão.';
+  }
+  // sem internet, o servidor não responde: a sessão sai na mesma deste dispositivo
+  const { error } = await client.auth.signOut();
+  if (error) await client.auth.signOut({ scope: 'local' });
   S = freshS();
   await del(SKEY);
-  await leaveViewer();
+  if (mode.viewer) await leaveViewer();
+  else {
+    replaceAll({ roster: [], games: [], meta: { started: false, sample: false, currentGameId: null } });
+    await flush();
+  }
+  return null;
 }
 
 /* ----- Conta das jogadoras (só para a conta admin) ----- */
@@ -259,14 +314,25 @@ export async function init() {
   changes.listeners.push(key => { if (key !== 'meta') schedule(); });
   client.auth.onAuthStateChange((event, s) => {
     const was = !!session; session = s;
-    // sessão terminada (aqui ou porque a conta admin mudou a palavra-passe da conta de consulta)
-    if (!s) { setStatus('signedout'); if (mode.viewer) setTimeout(leaveViewer, 0); return; }
+    if (!s) {
+      if (event === 'SIGNED_OUT' || !storedSession()) {
+        // sessão terminada (aqui, ou de fora: palavra-passe mudada pela conta admin, conta desligada)
+        setStatus('signedout');
+        if (mode.viewer) setTimeout(leaveViewer, 0);
+      } else {
+        // sessão guardada que ainda não se confirmou (sem internet): continua com os dados deste dispositivo
+        setStatus(navigator.onLine ? 'error' : 'offline', 'A sessão volta a ser confirmada quando houver internet.');
+      }
+      return;
+    }
     setStatus(status.state === 'signedout' || status.state === 'off' ? 'ok' : status.state);
     if (!was) setTimeout(syncNow, 0);
   });
   const { data } = await client.auth.getSession();
   session = data.session;
-  if (!session) setStatus('signedout');
+  status.ready = true;
+  if (!session) setStatus(storedSession() ? (navigator.onLine ? 'error' : 'offline') : 'signedout');
+  else setStatus(status.state === 'signedout' ? 'ok' : status.state);
   window.addEventListener('online', () => syncNow());
   window.addEventListener('offline', () => setStatus('offline'));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });

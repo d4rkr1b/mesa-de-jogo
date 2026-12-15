@@ -1,4 +1,4 @@
-# Mesa de Jogo
+# Stats App
 
 App para o iPad (e web) com estatísticas de jogo de basket: registo de jogo ao vivo, mapa de lançamentos, ficha de jogo, quintetos, relatório em PDF, análise de equipa e fichas das atletas, divididas por equipas (Sub18, Sub22, Seniores).
 
@@ -31,23 +31,25 @@ As folhas saem sempre cheias: o relatório é medido em três tamanhos de letra 
 
 O mapa de lançamentos e o gráfico crescem até ao fundo da folha.
 
+A **ficha da atleta** (**Atletas**) mostra a posição e a idade e, por baixo, os números da época. Dá para escolher a equipa (quando jogou em mais de uma) e os últimos 5 jogos, ver médias ou totais, escolher o número do gráfico jogo a jogo (pontos, +/−, lances livres, triplos, faltas, ressaltos, assistências, eFG%) com a linha da média, ver só os cestos ou só os falhados no mapa de lançamentos e ordenar a tabela dos jogos por qualquer coluna.
+
 Nos quintetos (separador, relatório de jogo e Análise) aparecem todos os quintetos que jogaram, com uma linha de total: os marcados e sofridos somam o resultado.
 
 Funciona sem internet e instala-se no ecrã principal do iPad. Os dados ficam guardados no dispositivo (IndexedDB). A página **Atletas → Cópia de segurança** exporta e importa tudo num ficheiro `.json`.
 
 ## Contas
 
-Com uma conta do Supabase, os dados ficam também na nuvem e iguais em todos os dispositivos (**Atletas → Conta e dados**). Há dois tipos de conta:
+A app abre na página de entrada: só se vê depois de entrar com uma conta do Supabase. Os dados ficam na nuvem e iguais em todos os dispositivos, e também no dispositivo, para funcionar sem internet no pavilhão. Ao **terminar a sessão** (**Atletas → Conta e dados**), o que falta vai para a nuvem e os dados saem do dispositivo; sem internet e com alterações por enviar, a app não deixa sair. Se outra conta entrar no mesmo dispositivo, começa do zero e nunca recebe os dados da anterior. Há dois tipos de conta:
 
 - **Conta admin** (a tua): faz tudo, como até aqui.
-- **Conta das jogadoras**: uma conta geral, só de consulta, para as atletas e treinadores. Vê os jogos (também os que estão a decorrer, que se vão atualizando sozinhos), a Análise, as fichas de jogo e os relatórios em PDF, de todas as equipas. Não altera nada: não há botões para isso, e as regras do Supabase recusam qualquer gravação, mesmo fora da app. As **notas**, o **estado físico** e a **data de nascimento** das fichas nunca saem da conta admin. Ao terminar a sessão, a cópia dos dados sai do dispositivo.
+- **Conta das jogadoras**: uma conta geral, só de consulta, para as atletas e treinadores. Vê os jogos (também os que estão a decorrer, que se vão atualizando sozinhos), a Análise, as fichas de jogo e os relatórios em PDF, de todas as equipas. Não altera nada: não há botões para isso, e as regras do Supabase recusam qualquer gravação, mesmo fora da app. As **notas**, o **estado físico** e a **data de nascimento** das fichas nunca saem da conta admin (a conta das jogadoras recebe só a idade). Ao terminar a sessão, a cópia dos dados sai do dispositivo.
 
 Para criar a conta das jogadoras (uma vez):
 
 1. No Supabase, em **SQL Editor**, corre o ficheiro `supabase/consulta.sql` (depois do `schema.sql`; pode correr-se mais de uma vez).
 2. Em **Authentication → Users → Add user → Create new user**, cria a conta: um email (não precisa de existir, só serve para entrar) e uma palavra-passe, com **Auto Confirm User** ligado.
 3. Na app, com a tua conta: **Atletas → Conta e dados → Conta das jogadoras**, escreve o email e toca em **Ligar conta**.
-4. Dá às jogadoras o endereço da app, o email e a palavra-passe. Entram em **Já tenho conta**.
+4. Dá às jogadoras o endereço da app, o email e a palavra-passe.
 
 No mesmo cartão podes **mudar a palavra-passe** (quem tinha a antiga sai em menos de uma hora) ou **desligar** a conta (deixa logo de ver os dados).
 
@@ -84,5 +86,5 @@ O `.github/workflows/deploy.yml` publica também no GitHub Pages enquanto existi
 - `src/sample.js`: dados de exemplo
 - `src/sync.js`: sincronização com o Supabase, conta admin e conta de consulta
 - `supabase/schema.sql`, `supabase/consulta.sql`: tabela dos dados e regras de acesso da conta das jogadoras
-- `src/views/`: `games` (época e jogos), `live` (registo), `reports` (ficha, lançamentos, quintetos), `analysis` (análise de equipa e das jogadoras), `athletes` (plantel por equipas, fichas, contas, cópias)
+- `src/views/`: `login` (página de entrada), `charts` (gráfico jogo a jogo e mapa de lançamentos), `games` (época e jogos), `live` (registo), `reports` (ficha, lançamentos, quintetos), `analysis` (análise de equipa e das jogadoras), `athletes` (plantel por equipas, fichas, contas, cópias)
 - `prototipo.html`: o protótipo original, para referência

@@ -11,8 +11,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       pwaAssets: { config: true, overrideManifestIcons: true },
       manifest: {
-        name: 'Mesa de Jogo',
-        short_name: 'Mesa de Jogo',
+        name: 'Stats App',
+        short_name: 'Stats App',
         description: 'Estatísticas de jogo de basket.',
         lang: 'pt-PT',
         display: 'standalone',

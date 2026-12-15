@@ -1,4 +1,4 @@
--- Mesa de Jogo: contas de consulta (só de leitura), por exemplo a conta geral das jogadoras.
+-- Stats App: contas de consulta (só de leitura), por exemplo a conta geral das jogadoras.
 -- Corre este ficheiro uma vez no SQL Editor do Supabase, depois do schema.sql.
 -- Pode voltar a correr-se sem estragar nada.
 --

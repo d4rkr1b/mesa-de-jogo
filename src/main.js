@@ -14,6 +14,7 @@ import * as reports from './views/reports.js';
 import * as games from './views/games.js';
 import * as athletes from './views/athletes.js';
 import * as analysis from './views/analysis.js';
+import * as login from './views/login.js';
 import * as sync from './sync.js';
 
 const SYNC_LABEL = { signedout: 'Sem sincronização', syncing: 'A sincronizar…', ok: 'Sincronizado', offline: 'Sem internet', error: 'Erro a sincronizar' };
@@ -72,7 +73,19 @@ function renderHeader(g, st) {
   VIEWS.forEach(v => { $('v-' + v).hidden = v !== UI.view; });
 }
 
+/* Sem sessão (com a sincronização configurada): só a página de entrada. */
+const gated = () => !sync.status.ready || !sync.signedIn();
+function renderGate() {
+  $('tabs').hidden = true;
+  document.querySelector('.board').hidden = true;
+  VIEWS.forEach(v => { $('v-' + v).hidden = true; });
+  $('v-login').hidden = !sync.status.ready;
+  if (sync.status.ready) login.render();
+}
+
 function render() {
+  if (gated()) { renderGate(); return; }
+  $('v-login').hidden = true;
   if (!db.meta.started) UI.view = 'games';
   let g = game();
   if (GAME_VIEWS.includes(UI.view) && !g) UI.view = 'games';
@@ -111,10 +124,17 @@ function initShell() {
   });
   $('clock').addEventListener('click', () => { if (game() && !mode.viewer) { UI.running = !UI.running; render(); } });
   $('syncChip').addEventListener('click', () => { UI.view = 'atl'; UI.atl.sub = 'dados'; render(); });
+  // à espera da sessão, página de entrada ou app: quando muda, desenha tudo outra vez
+  // (o aviso de "sem sessão" do Supabase pode chegar antes de a app saber que já pode mostrar a página de entrada)
+  const screen = () => !sync.status.ready ? 'wait' : gated() ? 'login' : 'app';
+  let shown = null;
   sync.onStatus(s => {
+    if (screen() !== shown) { shown = screen(); render(); return; }
+    if (shown !== 'app') return;
     renderSyncChip(s);
     const typing = document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
     if (UI.view === 'atl' && UI.atl.sub === 'dados' && !typing) athletes.render();
+    if (UI.view === 'games' && !db.meta.started) games.render();
   });
   setInterval(() => {
     const g = game();
@@ -128,7 +148,7 @@ async function start() {
   await load();
   if (db.meta.started) UI.view = game() && game().status === 'live' ? 'live' : 'games';
   initShell();
-  live.init(); reports.init(); games.init(); athletes.init(); analysis.init();
+  live.init(); reports.init(); games.init(); athletes.init(); analysis.init(); login.init();
   render();
   sync.init();
 }

@@ -1,4 +1,4 @@
--- Mesa de Jogo: tabela única de documentos sincronizados.
+-- Stats App: tabela única de documentos sincronizados.
 -- Cada linha é um documento do utilizador: 'roster', 'training' ou 'game:<id>'.
 -- Corre este ficheiro uma vez no SQL Editor do Supabase.
 -- Para a conta das jogadoras (só consulta), corre depois o supabase/consulta.sql.

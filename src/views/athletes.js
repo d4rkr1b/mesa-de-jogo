@@ -1,6 +1,7 @@
 import { db, P, UI, app, save, refreshP, activeR, replaceAll, flush, TEAMS, teamsOf, sharedTeam, mode } from '../state.js';
 import { $, esc, uid, toast, fmtDate, ageOf, pc, sgn, pmCls, today, confirmTap, isConfirming, shareFile } from '../util.js';
 import { stats, isBox, efg, playedIn, blank } from '../stats.js';
+import { C_US, lineChart, bindCharts, shotsCard } from './charts.js';
 import * as sync from '../sync.js';
 import { preloadReport, reportModule } from '../pdf.js';
 
@@ -8,12 +9,21 @@ const POSITIONS = ['Base', 'Base/Extremo', 'Extremo', 'Extremo/Poste', 'Poste'];
 const STATUS = { 'Disponível': 'good', 'Condicionada': 'warn', 'Lesionada': 'bad', 'Indisponível': 'warn' };
 const pill = st => `<span class="pill ${STATUS[st] || ''}">${esc(st || 'Disponível')}</span>`;
 const byNum = (a, b) => a.num - b.num;
+// o que aparece de cada atleta: posição e idade (a conta de consulta recebe a idade, não a data de nascimento)
+const ageTxt = p => { const a = p.birth ? ageOf(p.birth) : p.age; return a != null ? `${a} anos` : null; };
+const factsOf = p => [p.pos, ageTxt(p)].filter(Boolean).join(' · ');
 
 export function render() {
   const A = UI.atl;
   const subs = [['plantel', 'Plantel e fichas'], ['dados', 'Conta e dados']];
   const seg = `<div class="rowline" style="margin:0"><div class="seg big-seg">${subs.map(([k, v]) => `<button data-a="sub" data-v="${k}" aria-pressed="${A.sub === k}">${v}</button>`).join('')}</div></div>`;
   $('v-atl').innerHTML = seg + (A.sub === 'plantel' ? plantelView() : dadosView());
+  // da primeira vez a coluna ainda não existia: se o gráfico ficou com outra largura, desenha outra vez
+  const svg = $('v-atl').querySelector('.chart svg');
+  if (svg && !A.redrawn) {
+    const want = chartW(), had = +svg.getAttribute('viewBox').split(' ')[2];
+    if (Math.abs(want - had) > 30) { A.redrawn = true; render(); A.redrawn = false; }
+  }
 }
 
 /* Plantel dividido por equipas. Uma atleta em duas equipas aparece nas duas. */
@@ -22,14 +32,13 @@ function plantelView() {
   if (!A.editing && !P[A.sel]) A.sel = act[0] && act[0].id;
   if (mode.viewer) A.editing = null;
   else if (!act.length && !A.editing) A.editing = 'new';
-  const row = (p, team) => {
-    const also = teamsOf(p).filter(t => t !== team);
-    const sub = [p.pos, p.selecao, also.length ? 'também ' + also.join(', ') : ''].filter(Boolean).map(esc).join(' · ');
+  const row = p => {
+    const sub = esc(factsOf(p));
     return `<button class="arow ${A.sel === p.id && !A.editing ? 'on' : ''} ${p.active === false ? 'old' : ''}" data-a="sel" data-v="${p.id}">
       <span class="num">${p.num}</span><span style="min-width:0"><span class="nm" style="display:block">${esc(p.name)}</span><span class="sub">${sub}</span></span>${p.active === false ? '<span class="pill">Saiu</span>' : mode.viewer ? '' : pill(p.status)}</button>`;
   };
   const group = (title, list, team, addTeam) => `<div class="rowline teamhead"><span class="label">${esc(title)} · ${list.length}</span>${addTeam && !mode.viewer ? `<button class="btn-ghost" data-a="new" data-v="${esc(addTeam)}">+ Atleta</button>` : ''}</div>
-    <div class="stack" style="gap:4px">${list.map(p => row(p, team)).join('') || '<p class="hint" style="margin:0">Ainda sem atletas nesta equipa.</p>'}</div>`;
+    <div class="stack" style="gap:4px">${list.map(p => row(p)).join('') || '<p class="hint" style="margin:0">Ainda sem atletas nesta equipa.</p>'}</div>`;
   const none = act.filter(p => !teamsOf(p).length);
   const groups = act.length
     ? TEAMS.map(t => group(t, act.filter(p => teamsOf(p).includes(t)), t, t)).join('')
@@ -38,7 +47,7 @@ function plantelView() {
   const list = `<div class="card alist">
       <div class="rowline"><h2>Plantel · ${act.length}</h2>${mode.viewer ? '' : '<button class="btn-sm go" data-a="new">+ Adicionar atleta</button>'}</div>
       ${groups}
-      ${old.length ? `<div class="rowline teamhead"><span class="label">Já não estão no plantel · ${old.length}</span></div><div class="stack" style="gap:4px">${old.map(p => row(p, null)).join('')}</div>` : ''}
+      ${old.length ? `<div class="rowline teamhead"><span class="label">Já não estão no plantel · ${old.length}</span></div><div class="stack" style="gap:4px">${old.map(p => row(p)).join('')}</div>` : ''}
     </div>`;
   return `<div class="atlayout">${list}<div class="stack">${A.editing ? formView() : fichaView(P[A.sel])}</div></div>`;
 }
@@ -61,7 +70,6 @@ function formView() {
       <label class="field"><span class="label">Mão dominante</span><select id="fhand">${opt(['Direita', 'Esquerda'], p.hand || 'Direita')}</select></label>
       <label class="field"><span class="label">Data de nascimento</span><input id="fbirth" type="date" value="${esc(p.birth)}"></label>
       <label class="field"><span class="label">Altura (cm)</span><input id="fheight" type="number" min="140" max="215" inputmode="numeric" value="${esc(p.height)}"></label>
-      <label class="field"><span class="label">Seleção</span><input id="fsel" type="text" value="${esc(p.selecao)}" placeholder="ex.: Seleção Sub20"></label>
       <label class="field span3"><span class="label">Notas (lesões, objetivos, pontos a trabalhar…)</span><textarea id="fnotes" rows="4">${esc(p.notes)}</textarea></label>
     </div>
     <div class="rowline" style="margin:14px 0 0">
@@ -75,59 +83,145 @@ function formView() {
 function fichaView(p) {
   if (!p) return `<div class="card"><p class="hint">Escolhe uma atleta.</p></div>`;
   preloadReport();
-  const age = ageOf(p.birth);
-  const facts = [p.pos, age != null ? `${age} anos` : null, p.height ? `${p.height} cm` : null, p.hand ? `mão ${p.hand.toLowerCase()}` : null].filter(Boolean).join(' · ');
-  const tags = [...teamsOf(p).map(t => `<span class="pill">${esc(t)}</span>`), p.selecao ? `<span class="pill accent">${esc(p.selecao)}</span>` : ''].join(' ');
+  const facts = factsOf(p);
   const head = `<div class="card ficha-head">
       <span class="bignum">${p.num}</span>
       <div style="min-width:0;flex:1"><div class="rowline" style="margin:0 0 4px;justify-content:flex-start"><h2 style="margin:0">${esc(p.name)}</h2>${p.active === false ? '<span class="pill">Saiu do plantel</span>' : mode.viewer ? '' : pill(p.status)}</div>
-        <div class="hint" style="font-size:14px">${esc(facts)}</div>
-        <div style="margin-top:6px">${tags.trim() || (mode.viewer ? '' : '<span class="hint">Sem equipa: edita a ficha para a escolher.</span>')}</div></div>
+        ${facts ? `<div class="hint" style="font-size:15px">${esc(facts)}</div>` : ''}
+        ${!teamsOf(p).length && !mode.viewer ? '<div class="hint" style="margin-top:6px">Sem equipa: edita a ficha para a escolher.</div>' : ''}</div>
       <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
         <span class="btnrow">${mode.viewer ? '' : `<button class="btn-sm" data-a="edit" data-v="${p.id}">Editar ficha</button>`}${db.games.some(g => g.status === 'final' && playedIn(g, p.id)) ? `<button class="btn-sm go" data-a="pdf" data-v="${p.id}">Relatório PDF</button>` : ''}</span>
         ${p.active === false && !mode.viewer ? `<button class="btn-sm go" data-a="reactivate" data-v="${p.id}">Voltar ao plantel</button>` : ''}
       </div>
     </div>
-    ${p.notes ? `<div class="card"><div class="label" style="margin-bottom:6px">Notas</div><p style="margin:0;white-space:pre-wrap;line-height:1.5;max-width:75ch">${esc(p.notes)}</p></div>` : ''}`;
-  return head + gamesCard(p);
+    ${p.notes && !mode.viewer ? `<div class="card"><div class="label" style="margin-bottom:6px">Notas</div><p style="margin:0;white-space:pre-wrap;line-height:1.5;max-width:75ch">${esc(p.notes)}</p></div>` : ''}`;
+  return head + gamesView(p);
 }
 
-function gamesCard(p) {
-  const gs = db.games.filter(g => playedIn(g, p.id)).sort((a, b) => a.date.localeCompare(b.date));
-  if (!gs.length) return `<div class="card"><h2>Jogos</h2><p class="hint">Ainda não jogou nenhum jogo registado.</p></div>`;
-  const lines = gs.map(g => ({ g, box: isBox(g), s: stats(g).pl[p.id] || blank() }));
+/* ---------- Jogos da atleta: filtros, números, gráfico jogo a jogo, lançamentos e tabela ---------- */
+
+// números do gráfico jogo a jogo; live = só existe nos jogos com registo ao vivo
+const METRICS = [
+  { k: 'pts', name: 'Pontos', f: s => s.pts },
+  { k: 'pm', name: '+/−', f: s => s.pm, signed: true },
+  { k: 'ftm', name: 'Lances livres', f: s => s.ftm },
+  { k: 'tpm', name: 'Triplos', f: s => s.tpm },
+  { k: 'pf', name: 'Faltas', f: s => s.pf },
+  { k: 'reb', name: 'Ressaltos', f: s => s.orb + s.drb, live: true },
+  { k: 'ast', name: 'Assistências', f: s => s.ast, live: true },
+  { k: 'efg', name: 'eFG%', f: s => s.fga ? Math.round(100 * (s.fgm + .5 * s.tpm) / s.fga) : null, live: true, unit: '%' }
+];
+// colunas da tabela; os números que os jogos só com boletim não têm ficam no fim ao ordenar
+const COLS = [
+  { k: 'date', h: 'Data', v: l => l.g.date },
+  { k: 'opp', h: 'Adversário', v: l => l.g.opponent.toLowerCase(), asc: true },
+  { k: 'res', h: 'Resultado', v: l => l.st.team.pts - l.st.opp },
+  { k: 'pts', h: 'PTS', v: l => l.s.pts },
+  { k: 'fg', h: 'LC', v: l => l.s.fgm },
+  { k: 'tp', h: '3P', v: l => l.s.tpm },
+  { k: 'ft', h: 'LL', v: l => l.s.ftm },
+  { k: 'reb', h: 'RT', v: l => l.box ? null : l.s.orb + l.s.drb },
+  { k: 'ast', h: 'AST', v: l => l.box ? null : l.s.ast },
+  { k: 'tov', h: 'PB', v: l => l.box ? null : l.s.tov },
+  { k: 'pf', h: 'FP', v: l => l.s.pf },
+  { k: 'pm', h: '+/−', v: l => l.s.pm }
+];
+const segOf = (key, opts, cur) => `<span class="seg">${opts.map(([v, t]) => `<button data-a="f" data-k="${key}" data-v="${esc(v)}" aria-pressed="${cur === v}">${esc(t)}</button>`).join('')}</span>`;
+const f1 = v => (Math.abs(v) < .05 ? 0 : v).toFixed(1);
+
+function gamesView(p) {
+  const F = UI.atl.f;
+  const all = db.games.filter(g => playedIn(g, p.id)).sort((a, b) => a.date.localeCompare(b.date))
+    .map(g => { const st = stats(g); return { g, st, box: isBox(g), s: st.pl[p.id] || blank() }; });
+  if (!all.length) return `<div class="card"><h2>Jogos</h2><p class="hint">Ainda não jogou nenhum jogo registado.</p></div>`;
+
+  // filtros: equipa (se jogou em mais de uma) e últimos 5 jogos
+  const comps = [...TEAMS, ...new Set(all.map(l => l.g.comp))].filter((t, i, arr) => arr.indexOf(t) === i && all.some(l => l.g.comp === t));
+  if (F.team !== 'all' && !comps.includes(F.team)) F.team = 'all';
+  const inTeam = F.team === 'all' ? all : all.filter(l => l.g.comp === F.team);
+  const lines = F.range === 'last5' && inTeam.length > 5 ? inTeam.slice(-5) : inTeam;
+  const filters = [
+    comps.length > 1 ? segOf('team', [['all', 'Todas as equipas'], ...comps.map(t => [t, t])], F.team) : '',
+    inTeam.length > 5 ? segOf('range', [['all', 'Todos os jogos'], ['last5', 'Últimos 5']], lines.length < inTeam.length ? 'last5' : 'all') : '',
+    segOf('mode', [['avg', 'Médias'], ['tot', 'Totais']], F.mode)
+  ].join('');
+
+  // números: cada média usa só os jogos que têm esse número (os de boletim não têm tentativas de campo, ressaltos, assistências nem perdas)
   const add = arr => { const t = blank(); arr.forEach(({ s }) => Object.keys(t).forEach(k => { t[k] += s[k]; })); return t; };
-  // cada média usa só os jogos que têm esse número: os de boletim não têm tentativas de campo, ressaltos, assistências nem perdas
   const full = lines.filter(l => !l.box), tot = add(lines), tf = add(full);
-  const n = lines.length, nf = full.length, nb = n - nf;
-  const avg = (v, k) => k ? (v / k).toFixed(1) : '–';
+  const n = lines.length, nf = full.length, nb = n - nf, avgMode = F.mode !== 'tot';
+  const num = (v, k) => avgMode ? (k ? (v / k).toFixed(1) : '–') : String(v);
   const tile = (v, k, cls = '') => `<div class="tile"><div class="v ${cls}">${v}</div><div class="k">${k}</div></div>`;
-  const all = [
-    tile(avg(tot.pts, n), 'Pontos'),
-    tile(avg(tot.tpm, n), 'Triplos marcados'),
+  const allT = [
+    tile(num(tot.pts, n), 'Pontos'),
+    tile(num(tot.tpm, n), 'Triplos marcados'),
     tile(pc(tot.fta ? tot.ftm / tot.fta : null), `Lances livres (${tot.ftm}/${tot.fta})`),
-    tile(avg(tot.pf, n), 'Faltas pessoais'),
+    tile(num(tot.pf, n), 'Faltas pessoais'),
     tile(sgn(tot.pm), '+/− total', pmCls(tot.pm))
   ].join('');
-  const live = [
-    tile(avg(tf.orb + tf.drb, nf), 'Ressaltos'),
-    tile(avg(tf.ast, nf), 'Assistências'),
+  const liveT = [
+    tile(num(tf.orb + tf.drb, nf), 'Ressaltos'),
+    tile(num(tf.ast, nf), 'Assistências'),
     tile(pc(tf.fga ? tf.fgm / tf.fga : null), `Lanç. campo (${tf.fgm}/${tf.fga})`),
     tile(pc(tf.tpa ? tf.tpm / tf.tpa : null), `Triplos (${tf.tpm}/${tf.tpa})`),
-    tile(efg(tf), 'eFG% da época')
+    tile(efg(tf), 'eFG%')
   ].join('');
   const tiles = nb
-    ? `<div class="label tilegroup">Todos os jogos · ${n}</div><div class="tiles five">${all}</div>
-       <div class="label tilegroup">Só jogos com registo ao vivo · ${nf || 'ainda nenhum'}</div><div class="tiles five">${live}</div>`
-    : `<div class="tiles five">${all}</div><div class="tiles five" style="margin-top:8px">${live}</div>`;
+    ? `<div class="label tilegroup">${n === all.length ? 'Todos os jogos' : 'Jogos escolhidos'} · ${n}</div><div class="tiles five">${allT}</div>
+       <div class="label tilegroup">Só jogos com registo ao vivo · ${nf || 'nenhum'}</div><div class="tiles five">${liveT}</div>`
+    : `<div class="tiles five">${allT}</div><div class="tiles five" style="margin-top:8px">${liveT}</div>`;
+  const numbers = `<div class="card"><div class="rowline"><h2>Jogos · ${n}${nb ? ` <span class="hint">(${nb} só com boletim)</span>` : ''}</h2><span class="hint">${avgMode ? 'médias por jogo' : 'totais'}</span></div>
+    <div class="fbar">${filters}</div>
+    ${tiles}</div>`;
+
+  // gráfico jogo a jogo, com a média dos jogos escolhidos
+  const metrics = METRICS.filter(m => !m.live || nf);
+  const m = metrics.find(x => x.k === F.stat) || metrics[0];
+  const vals = lines.map(l => m.live && l.box ? null : m.f(l.s));
+  const have = vals.filter(v => v != null), mean = have.length ? have.reduce((a, b) => a + b, 0) / have.length : null;
+  const labels = lines.map(l => ({ s: fmtDate(l.g.date), t: `${fmtDate(l.g.date)} · vs ${l.g.opponent}${comps.length > 1 ? ` · ${l.g.comp}` : ''}` }));
+  const chart = lineChart('atl-chart', labels, [{ name: m.name, color: C_US, vals }],
+    { unit: m.unit || '', signed: !!m.signed, host: 'v-atl', width: chartW(), ref: mean == null ? null : { value: Math.round(mean * 10) / 10, label: `média ${m.signed ? (mean >= .05 ? '+' : '') : ''}${f1(mean)}${m.unit || ''}` } });
+  const evo = `<div class="card"><div class="rowline"><h2>Jogo a jogo</h2></div>
+    <div class="fbar">${segOf('stat', metrics.map(x => [x.k, x.name]), m.k)}</div>
+    ${chart}
+    <p class="legend">Toca ou passa por cima de um ponto para ver o jogo. A linha tracejada é a média destes jogos${m.live && nb ? ', sem os jogos só com boletim' : ''}.</p></div>`;
+
+  // lançamentos dos jogos com registo ao vivo
+  const shots = full.flatMap(l => l.g.events.filter(e => e.t === 'shot' && e.p === p.id));
+  const shotMarks = F.shots === 'made' ? shots.filter(e => e.made) : F.shots === 'miss' ? shots.filter(e => !e.made) : shots;
+  const shotsHtml = shotsCard(shots, nf, 'Lançamentos', { marks: shotMarks, controls: segOf('shots', [['all', 'Todos'], ['made', 'Cestos'], ['miss', 'Falhados']], F.shots) });
+
+  // tabela: toca no título de uma coluna para ordenar
+  const col = COLS.find(c => c.k === F.sort) || COLS[0], dir = F.dir || -1;
+  const sorted = lines.slice().sort((a, b) => {
+    const x = col.v(a), y = col.v(b);
+    if (x == null || y == null) return x == null && y == null ? 0 : x == null ? 1 : -1;
+    return (x < y ? -1 : x > y ? 1 : 0) * dir || b.g.date.localeCompare(a.g.date);
+  });
   const dash = '<span class="hint">–</span>';
-  const rows = lines.slice().reverse().map(({ g, s, box }) => `<tr class="click" data-a="open-game" data-v="${g.id}"><td>${fmtDate(g.date)}</td><td style="text-align:left">${esc(g.opponent)} <span class="hint">${esc(g.comp)}${box ? ' · boletim' : ''}</span></td><td>${s.pts}</td><td>${box ? s.fgm + '/' + dash : s.fgm + '/' + s.fga}</td><td>${box ? s.tpm + '/' + dash : s.tpm + '/' + s.tpa}</td><td>${s.ftm}/${s.fta}</td><td>${box ? dash : s.orb + s.drb}</td><td>${box ? dash : s.ast}</td><td>${box ? dash : s.tov}</td><td>${s.pf}</td><td class="${pmCls(s.pm)}">${sgn(s.pm)}</td></tr>`).join('');
-  return `<div class="card"><div class="rowline"><h2>Jogos · ${n}${nb ? ` <span class="hint">(${nb} só com boletim)</span>` : ''}</h2><span class="hint">médias por jogo</span></div>
-    ${tiles}
-    <div class="tablewrap" style="margin-top:12px"><table>
-      <thead><tr><th>Data</th><th style="text-align:left">Adversário</th><th>PTS</th><th>LC</th><th>3P</th><th>LL</th><th>RT</th><th>AST</th><th>PB</th><th>FP</th><th>+/−</th></tr></thead>
+  const rows = sorted.map(({ g, s, st, box }) => {
+    const res = st.team.pts > st.opp ? 'w' : st.team.pts < st.opp ? 'l' : '';
+    return `<tr class="click" data-a="open-game" data-v="${g.id}"><td>${fmtDate(g.date)}</td><td style="text-align:left">${esc(g.opponent)} <span class="hint">${esc(g.comp)}${box ? ' · boletim' : ''}</span></td>
+      <td><span class="wl ${res}">${res === 'w' ? 'V' : res === 'l' ? 'D' : 'E'}</span>${st.team.pts}–${st.opp}</td>
+      <td>${s.pts}</td><td>${box ? s.fgm + '/' + dash : s.fgm + '/' + s.fga}</td><td>${box ? s.tpm + '/' + dash : s.tpm + '/' + s.tpa}</td><td>${s.ftm}/${s.fta}</td>
+      <td>${box ? dash : s.orb + s.drb}</td><td>${box ? dash : s.ast}</td><td>${box ? dash : s.tov}</td><td>${s.pf}</td><td class="${pmCls(s.pm)}">${sgn(s.pm)}</td></tr>`;
+  }).join('');
+  const arrow = c => c.k === col.k ? (dir < 0 ? ' ↓' : ' ↑') : '';
+  const table = `<div class="card"><div class="rowline"><h2>Jogo a jogo · tabela</h2></div><div class="tablewrap"><table class="anatable sortable">
+      <thead><tr>${COLS.map(c => `<th data-a="sort" data-v="${c.k}" class="sort ${c.k === col.k ? 'on' : ''}"${c.k === 'opp' ? ' style="text-align:left"' : ''}>${c.h}${arrow(c)}</th>`).join('')}</tr></thead>
       <tbody>${rows}</tbody></table></div>
-    <p class="legend">Toca num jogo para abrir a ficha desse jogo.${nb ? ' Nos jogos só com boletim há apenas lançamentos marcados, lances livres, faltas e +/−.' : ''}</p></div>`;
+    <p class="legend">Toca no título de uma coluna para ordenar e num jogo para abrir a ficha desse jogo.${nb ? ' Nos jogos só com boletim há apenas lançamentos marcados, lances livres, faltas e +/−.' : ''}</p></div>`;
+
+  return numbers + evo + shotsHtml + table;
+}
+
+// largura do gráfico: a coluna da ficha (ao lado da lista, ou a toda a largura no telemóvel)
+function chartW() {
+  const col = document.querySelector('#v-atl .atlayout > .stack');
+  if (col && col.clientWidth) return Math.max(300, Math.min(1100, col.clientWidth - 34));
+  const w = $('v-atl').clientWidth || window.innerWidth;
+  return Math.max(300, Math.min(1100, (w > 960 ? w - 310 : w) - 34));
 }
 
 function syncCard() {
@@ -155,7 +249,7 @@ function syncCard() {
   const line = { ok: 'Tudo sincronizado.', syncing: 'A sincronizar…', offline: 'Sem internet. As alterações ficam guardadas aqui e são enviadas quando voltar a ligação.', error: 'Houve um erro na última tentativa. A app volta a tentar sozinha.' }[s.state] || '';
   return `<div class="card datacard"><h2>Sincronização</h2>
     <p>Sessão iniciada como <b>${esc(s.email)}</b>. ${line}</p>
-    <p class="hint">Última sincronização: ${when}${s.state === 'error' && s.message ? ` · ${esc(s.message)}` : ''}</p>
+    <p class="hint">Última sincronização: ${when}${s.state === 'error' && s.message ? ` · ${esc(s.message)}` : ''}. Ao terminar a sessão, os dados saem deste dispositivo e ficam na nuvem.</p>
     ${buttons}</div>`;
 }
 
@@ -212,15 +306,21 @@ export function startEmpty() {
 
 export function init() {
   const va = $('v-atl');
+  bindCharts(va);
+  // ao rodar o iPad, volta a desenhar o gráfico à nova largura
+  let rt;
+  window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (UI.view === 'atl' && UI.atl.sub === 'plantel' && !UI.atl.editing) app.render(); }, 200); });
   va.addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const A = UI.atl, a = b.dataset.a, v = b.dataset.v;
     // a conta de consulta só navega, tira relatórios e gere a sessão
-    if (mode.viewer && !['sub', 'sel', 'open-game', 'pdf', 'login', 'syncnow', 'logout'].includes(a)) return;
+    if (mode.viewer && !['sub', 'sel', 'f', 'sort', 'open-game', 'pdf', 'login', 'syncnow', 'logout'].includes(a)) return;
     // escolher equipas na ficha sem redesenhar (para não perder o que já foi escrito)
     if (a === 'team') { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); return; }
     if (a === 'sub') A.sub = v;
-    else if (a === 'sel') { A.sel = v; A.editing = null; }
+    else if (a === 'sel') { if (A.sel !== v) Object.assign(A.f, { team: 'all', range: 'all', shots: 'all' }); A.sel = v; A.editing = null; }
+    else if (a === 'f') A.f[b.dataset.k] = v;
+    else if (a === 'sort') { if (A.f.sort === v) A.f.dir = -(A.f.dir || -1); else { A.f.sort = v; A.f.dir = COLS.find(c => c.k === v).asc ? 1 : -1; } }
     else if (a === 'new') { A.editing = 'new'; A.newTeam = v || null; }
     else if (a === 'edit') A.editing = v;
     else if (a === 'cancel') A.editing = null;
@@ -232,7 +332,7 @@ export function init() {
       // o número só tem de ser único dentro de cada equipa
       const clash = activeR().find(p => p.num === num && p.id !== A.editing && sharedTeam(p, { teams }));
       if (clash) { const t = teams.length && teamsOf(clash).length ? ` no ${sharedTeam(clash, { teams })}` : ''; toast(`O número ${num} já é da ${clash.name}${t}`); return; }
-      const data = { num, name, teams, pos: $('fpos').value, status: $('fstatus').value, hand: $('fhand').value, birth: $('fbirth').value, height: parseInt($('fheight').value, 10) || null, selecao: $('fsel').value.trim(), notes: $('fnotes').value.trim() };
+      const data = { num, name, teams, pos: $('fpos').value, status: $('fstatus').value, hand: $('fhand').value, birth: $('fbirth').value, height: parseInt($('fheight').value, 10) || null, notes: $('fnotes').value.trim() };
       if (A.editing === 'new') {
         const p = Object.assign({ id: uid('p'), active: true }, data);
         db.roster.push(p); A.sel = p.id; toast(`#${num} ${name} adicionada ao plantel`);
@@ -274,7 +374,11 @@ export function init() {
     else if (a === 'logout') {
       if (!confirmTap('logout', app.render)) return;
       const viewer = mode.viewer;
-      sync.logout().then(() => { toast(viewer ? 'Sessão terminada. Os dados da conta de consulta saíram deste dispositivo.' : 'Sessão terminada. Os dados continuam neste dispositivo.'); app.render(); });
+      sync.logout().then(err => {
+        if (err) { toast(err); app.render(); return; }
+        toast(viewer ? 'Sessão terminada. Os dados da conta de consulta saíram deste dispositivo.' : 'Sessão terminada. Os dados ficam na nuvem e saíram deste dispositivo.');
+        app.render();
+      });
       return;
     }
     else if (a === 'vwreload') { loadViewers(); }
@@ -317,19 +421,20 @@ export function init() {
     try {
       const data = JSON.parse(await e.target.files[0].text());
       if (!Array.isArray(data.roster) || !Array.isArray(data.games)) throw new Error('formato');
-      replaceAll({ roster: data.roster, games: data.games, meta: Object.assign({ started: true, sample: false, currentGameId: null }, data.meta) });
+      // a cópia passa a ser da conta que está a usar a app
+      replaceAll({ roster: data.roster, games: data.games, meta: Object.assign({ started: true, sample: false, currentGameId: null }, data.meta, { owner: db.meta.owner }) });
       await flush();
       toast(`Cópia importada: ${data.roster.length} atletas, ${data.games.length} jogos`);
       app.render();
     } catch (err) {
-      toast('Não consegui ler esse ficheiro. Escolhe uma cópia exportada pela Mesa de Jogo.');
+      toast('Não consegui ler esse ficheiro. Escolhe uma cópia exportada pela Stats App.');
     }
     e.target.value = '';
   });
 }
 
 function exportBackup() {
-  const data = { app: 'mesa-de-jogo', version: 2, exportedAt: new Date().toISOString(), roster: db.roster, games: db.games, meta: db.meta };
+  const data = { app: 'stats-app', version: 2, exportedAt: new Date().toISOString(), roster: db.roster, games: db.games, meta: db.meta };
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
-  shareFile(blob, `mesa-de-jogo-${today()}.json`, 'Cópia exportada');
+  shareFile(blob, `stats-app-${today()}.json`, 'Cópia exportada');
 }
