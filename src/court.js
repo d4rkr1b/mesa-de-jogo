@@ -29,3 +29,23 @@ export function mark(e, cls) {
   const s = 2.1, x = e.x, y = e.y;
   return `<g class="mk-miss ${cls || ''}"><line x1="${x - s}" y1="${y - s}" x2="${x + s}" y2="${y + s}"/><line x1="${x - s}" y1="${y + s}" x2="${x + s}" y2="${y - s}"/></g>`;
 }
+
+/* Zonas finas, para o mapa de zonas quentes e frias: perto do cesto (1,25 m) e o resto do garrafão;
+   a média distância e o triplo divididos em esquerda, centro e direita pelas retas que saem do cesto
+   pelos cantos da linha de lance livre; e os dois triplos de canto. Esquerda e direita como se vê no mapa. */
+export const FINE = {
+  ra: 'Perto do cesto', paint: 'Resto do garrafão',
+  midL: 'Média distância à esquerda', midC: 'Média distância ao centro', midR: 'Média distância à direita',
+  c3L: 'Triplo de canto esquerdo', c3R: 'Triplo de canto direito',
+  a3L: 'Triplo à esquerda', a3C: 'Triplo frontal', a3R: 'Triplo à direita'
+};
+export const RA = 12.5;
+export const TAN = 24.5 / 42.25;
+const side = (x, y) => { const dx = x - BX, dy = y - BY; return dy > 0 && Math.abs(dx) <= dy * TAN ? 'C' : dx < 0 ? 'L' : 'R'; };
+export function fineZone(x, y) {
+  const z = zone(x, y);
+  if (z === 'c3') return x < BX ? 'c3L' : 'c3R';
+  if (z === 'paint') return Math.hypot(x - BX, y - BY) <= RA ? 'ra' : 'paint';
+  return (z === 'mid' ? 'mid' : 'a3') + side(x, y);
+}
+export const finePts = k => k.startsWith('a3') || k.startsWith('c3') ? 3 : 2;

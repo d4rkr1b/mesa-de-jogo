@@ -18,6 +18,12 @@ A aba **Análise** junta os jogos terminados de uma equipa. Em **Equipa** mostra
 
 Em **Jogadoras** compara as atletas dessa equipa: pontos, eFG%, TS%, ressaltos, assistências, perdas, +/−, uso e o saldo da equipa com e sem cada uma em campo. Toca numa atleta para ver a análise dela nessa equipa. As posses do adversário não são registadas e contam-se iguais às nossas.
 
+Só na conta admin, a Análise tem ainda três gráficos (a conta das jogadoras não os vê):
+
+- **Fluxo do marcador** (Equipa): escolhe um jogo com registo ao vivo e vê a diferença no marcador ao longo do jogo, com os maiores parciais a favor e contra. Tocar num ponto mostra o marcador, quem marcou e quem estava em campo. Nos períodos em que o relógio da app correu, cada ponto fica no seu minuto; nos outros, pela ordem em que foi registado.
+- **Com e sem cada jogadora em campo** (Jogadoras): uma barra por jogadora com a diferença entre o saldo da equipa por 100 posses com ela em campo e com ela no banco. Só entra quem tem pelo menos 20 posses em campo e 20 no banco.
+- **Zonas quentes e frias** (Equipa e cada jogadora): o campo dividido em 10 zonas, pintadas a laranja ou a azul conforme rendem mais ou menos pontos por lançamento do que a média da equipa (na jogadora, do que a equipa na mesma zona). Zonas com poucos lançamentos ficam escuras.
+
 **Relatórios individuais** (PDF só com as estatísticas de uma atleta):
 
 - de um jogo: na **Ficha de jogo**, botão **Relatório individual**, e toca na atleta;
@@ -86,5 +92,5 @@ O `.github/workflows/deploy.yml` publica também no GitHub Pages enquanto existi
 - `src/sample.js`: dados de exemplo
 - `src/sync.js`: sincronização com o Supabase, conta admin e conta de consulta
 - `supabase/schema.sql`, `supabase/consulta.sql`: tabela dos dados e regras de acesso da conta das jogadoras
-- `src/views/`: `login` (página de entrada), `charts` (gráfico jogo a jogo e mapa de lançamentos), `games` (época e jogos), `live` (registo), `reports` (ficha, lançamentos, quintetos), `analysis` (análise de equipa e das jogadoras), `athletes` (plantel por equipas, fichas, contas, cópias)
+- `src/views/`: `login` (página de entrada), `charts` (gráfico jogo a jogo, fluxo do marcador, barras com e sem, mapa de lançamentos e zonas quentes e frias), `games` (época e jogos), `live` (registo), `reports` (ficha, lançamentos, quintetos), `analysis` (análise de equipa e das jogadoras), `athletes` (plantel por equipas, fichas, contas, cópias)
 - `prototipo.html`: o protótipo original, para referência

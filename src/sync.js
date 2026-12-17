@@ -332,7 +332,12 @@ export async function init() {
   session = data.session;
   status.ready = true;
   if (!session) setStatus(storedSession() ? (navigator.onLine ? 'error' : 'offline') : 'signedout');
-  else setStatus(status.state === 'signedout' ? 'ok' : status.state);
+  else {
+    setStatus(status.state === 'signedout' ? 'ok' : status.state);
+    // sincroniza logo ao abrir (o aviso de sessão do Supabase pode ter chegado antes e não o ter pedido);
+    // é aqui que se volta a ver se a conta é de consulta
+    setTimeout(syncNow, 0);
+  }
   window.addEventListener('online', () => syncNow());
   window.addEventListener('offline', () => setStatus('offline'));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });

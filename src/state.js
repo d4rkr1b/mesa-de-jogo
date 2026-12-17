@@ -46,7 +46,7 @@ export const UI = {
   atl: { sub: 'plantel', sel: null, editing: null, newTeam: null,
     // filtros da ficha da atleta
     f: { team: 'all', range: 'all', mode: 'avg', stat: 'pts', shots: 'all', sort: 'date', dir: -1 } },
-  ana: { team: null, sub: 'equipa', sel: null, sort: 'pts' }
+  ana: { team: null, sub: 'equipa', sel: null, sort: 'pts', flow: null }
 };
 
 /* o render é definido no main.js; as vistas chamam app.render() depois de mudar algo */

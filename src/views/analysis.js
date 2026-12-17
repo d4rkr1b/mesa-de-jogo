@@ -1,12 +1,13 @@
-import { db, P, UI, app, save, TEAMS, surname, short } from '../state.js';
+import { db, P, UI, app, save, mode, TEAMS, surname, short } from '../state.js';
 import { $, esc, fmtDate, pct, sgn, pmCls, qLabel, pc, toast, shareFile } from '../util.js';
 import { preloadReport, reportModule } from '../pdf.js';
 import { teamAnalysis } from '../analysis.js';
 import { playedIn } from '../stats.js';
-import { ZONES } from '../court.js';
-import { C_US, C_THEM, lineChart, bindCharts, shotsCard } from './charts.js';
+import { ZONES, FINE } from '../court.js';
+import { C_US, C_THEM, ZCOLORS, lineChart, bindCharts, shotsCard, flowChart, diffBars, zoneMap, fineTable } from './charts.js';
 
-/* Aba Análise: dados avançados de uma equipa (Sub18, Sub22, Seniores) e das suas jogadoras, só com os jogos terminados. */
+/* Aba Análise: dados avançados de uma equipa (Sub18, Sub22, Seniores) e das suas jogadoras, só com os jogos terminados.
+   O fluxo do marcador, as barras com e sem cada jogadora e as zonas quentes e frias só aparecem na conta admin. */
 
 const f1 = v => v == null || !isFinite(v) ? '–' : (Math.abs(v) < .05 ? 0 : v).toFixed(1);
 const s1 = v => v == null || !isFinite(v) ? '–' : (v >= .05 ? '+' : '') + f1(v);
@@ -53,7 +54,9 @@ function teamView(an) {
     </div>
     <p class="legend">Por 100 posses compara jogos com ritmos diferentes. Posses (estimativa) = lançamentos de campo − ressaltos ofensivos + perdas de bola + 0,44 × lances livres; as do adversário contam-se iguais às nossas.${nl ? '' : ' Os números por posse precisam de jogos com registo ao vivo.'}</p></div>`;
   if (!nl) return results + periodsCard(an) + evolutionCard(an);
-  return insightsCard(an) + results + factorsCard(an) + periodsCard(an) + shotsCard(an.shots, an.nl, 'Lançamento da equipa') + lineupsCard(an) + evolutionCard(an);
+  const admin = !mode.viewer;
+  return insightsCard(an) + results + factorsCard(an) + periodsCard(an) + (admin ? flowCard(an) : '')
+    + shotsCard(an.shots, an.nl, 'Lançamento da equipa') + (admin ? teamZonesCard(an) : '') + lineupsCard(an) + evolutionCard(an);
 }
 
 const FACTORS = [
@@ -171,6 +174,67 @@ function evolutionCard(an) {
     <p class="legend">Toca num ponto do gráfico para ver os números desse jogo, ou num jogo da tabela para abrir a ficha.</p></div>`;
 }
 
+/* ---------- Fluxo do marcador (conta admin) ---------- */
+
+function flowCard(an) {
+  const live = an.live.filter(x => x.g.events.some(e => (e.t === 'shot' || e.t === 'ft') && e.made || e.t === 'opp'));
+  if (!live.length) return '';
+  const A = UI.ana, cur = live.find(x => x.g.id === A.flow) || live[live.length - 1];
+  const opts = live.slice().reverse().map(x => `<option value="${x.g.id}"${x === cur ? ' selected' : ''}>${fmtDate(x.g.date)} · ${esc(x.g.opponent)} · ${x.st.team.pts}–${x.st.opp}</option>`).join('');
+  return `<div class="card"><div class="rowline"><h2>Fluxo do marcador</h2><select class="pick" data-n="flow" aria-label="Jogo">${opts}</select></div>
+    ${flowChart('flow', cur.g)}</div>`;
+}
+
+/* ---------- Zonas quentes e frias (conta admin) ---------- */
+
+const swatches = min => `<div class="zlegend"><span>Mais fria</span><span class="zsw">${ZCOLORS.map(c => `<i style="background:${c}"></i>`).join('')}</span><span>Mais quente</span></div>`;
+
+function zonesCard(id, shots, { ref, refName, min, compare }) {
+  if (!shots.length) return '';
+  const { html, info } = zoneMap(id, shots, { ref, refName, min });
+  const ok = info.filter(x => x.d != null).sort((a, b) => b.d - a.d);
+  const fmt = x => `${FINE[x.k].toLowerCase()} (${x.m}/${x.a}, ${x.p.toFixed(2)} pts por lançamento, ${x.d >= 0 ? '+' : '−'}${Math.abs(x.d).toFixed(2)})`;
+  const hot = ok.filter(x => x.d >= .05), cold = ok.filter(x => x.d <= -.05).reverse();
+  const sum = [];
+  if (hot.length) sum.push(`<li class="zhot">Mais quente: ${fmt(hot[0])}.</li>`);
+  if (cold.length) sum.push(`<li class="zcold">Mais fria: ${fmt(cold[0])}.</li>`);
+  if (!hot.length && !cold.length) sum.push(`<li>Nenhuma zona se afasta da referência mais de 0,05 pts por lançamento.</li>`);
+  return `<div class="card"><h2>Zonas quentes e frias</h2><div class="shotlayout">${html}
+    <div>${swatches(min)}<ul class="insights" style="margin:10px 0 0">${sum.join('')}</ul>
+      <p class="legend">Cada zona tem a percentagem e os lançamentos (marcados/tentados). A cor compara os pontos por lançamento na zona com ${compare}: cinzento é quase igual (menos de 0,05 de diferença); cada tom a mais de laranja ou azul é uma diferença maior (0,05, 0,15 e 0,30 ou mais). Zonas com menos de ${min} lançamentos ficam escuras, sem comparação. Toca numa zona para ver os números.</p></div></div></div>`;
+}
+
+function teamZonesCard(an) {
+  const a = an.shots.length; if (!a) return '';
+  const ref = an.shots.reduce((s, e) => s + (e.made ? (e.three ? 3 : 2) : 0), 0) / a;
+  return zonesCard('zones-team', an.shots, { ref, refName: 'média da equipa em todos os lançamentos', min: 10, compare: `a média de todos os lançamentos da equipa (${ref.toFixed(2)} pts por lançamento)` });
+}
+
+/* ---------- Com e sem cada jogadora em campo (conta admin) ---------- */
+
+function onOffCard(an) {
+  const MIN = 20;
+  const all = an.players.filter(r => P[r.id] && r.nl);
+  const ok = all.filter(r => r.onNet != null && r.offNet != null && r.on.poss >= MIN && r.off.poss >= MIN)
+    .sort((a, b) => (b.onNet - b.offNet) - (a.onNet - a.offNet));
+  if (!ok.length) return '';
+  const out = all.filter(r => !ok.includes(r)).sort((a, b) => P[a.id].num - P[b.id].num);
+  const rows = ok.map(r => {
+    const p = P[r.id], d = r.onNet - r.offNet;
+    return {
+      label: `${p.num} · ${short(p)}`, v: d, vt: s1(d),
+      tip: { head: `#${p.num} ${p.name}`, rows: [
+        { b: s1(r.onNet), t: `por 100 posses com ela em campo (~${Math.round(r.on.poss)} posses)` },
+        { b: s1(r.offNet), t: `com ela no banco (~${Math.round(r.off.poss)} posses)` },
+        { b: s1(d), t: 'diferença' }
+      ] }
+    };
+  });
+  return `<div class="card"><h2>Com e sem cada jogadora em campo</h2>${diffBars('onoff', rows)}
+    <p class="legend">Cada barra é a diferença entre o saldo da equipa por 100 posses com a jogadora em campo e com ela no banco: para a direita, a equipa é melhor com ela; para a esquerda, sem ela. Toca numa barra para ver os dois saldos.
+      Só os jogos com registo ao vivo, e só quem tem pelo menos ${MIN} posses em campo e ${MIN} no banco${out.length ? ` (ficam de fora: ${out.map(r => '#' + P[r.id].num).join(', ')})` : ''}. Com poucos jogos, uma diferença grande pode ser acaso: vê também as posses.</p></div>`;
+}
+
 /* ---------- Jogadoras ---------- */
 
 function line(r) {
@@ -204,7 +268,7 @@ function playersTable(an) {
     <td><span class="nn">${x.num}</span>${esc(x.p.name)}</td><td>${x.n}</td>${hasBox ? `<td>${x.nl}</td>` : ''}<td>${f1(x.pts)}</td><td>${pc(x.efg)}</td><td>${pc(x.ts)}</td>
     <td>${f1(x.reb)}</td><td>${f1(x.ast)}</td><td>${f1(x.tov)}</td><td>${astTovTxt(x)}</td><td class="${cls(x.pm)}">${s1(x.pm)}</td>
     <td>${pc(x.usage)}</td><td class="${cls(x.onNet)}">${s1(x.onNet)}</td><td class="${cls(x.offNet)}">${s1(x.offNet)}</td><td class="${cls(x.diff)}">${s1(x.diff)}</td></tr>`).join('');
-  return `<div class="card"><div class="rowline"><h2>Jogadoras · ${esc(A.team)}</h2><span class="hint">médias por jogo · toca no título de uma coluna para ordenar</span></div>
+  return (mode.viewer ? '' : onOffCard(an)) + `<div class="card"><div class="rowline"><h2>Jogadoras · ${esc(A.team)}</h2><span class="hint">médias por jogo · toca no título de uma coluna para ordenar</span></div>
     <div class="tablewrap"><table class="anatable">
       <thead><tr>${cols.map(([k, h]) => `<th data-n="sort" data-v="${k}" class="sort ${key === k ? 'on' : ''}">${h}</th>`).join('')}</tr></thead>
       <tbody>${body || `<tr><td colspan="${cols.length}">Sem dados ainda.</td></tr>`}</tbody></table></div>
@@ -261,7 +325,8 @@ function playerView(an, r) {
     <thead><tr><th>Data</th><th style="text-align:left">Adversário</th><th>Resultado</th><th>PTS</th><th>LC</th><th>3P</th><th>LL</th><th>RT</th><th>AST</th><th>PB</th><th>FP</th><th>+/−</th></tr></thead>
     <tbody>${rows}</tbody></table></div>
     <p class="legend">Toca num jogo para abrir a ficha desse jogo.</p></div>`;
-  return head + tiles + evo + shotsCard(shots, r.nl, 'Lançamento') + log;
+  const zones = mode.viewer ? '' : zonesCard('zones-pl', shots, { ref: fineTable(an.shots), refName: 'a equipa nesta zona', min: 5, compare: 'a equipa na mesma zona' });
+  return head + tiles + evo + shotsCard(shots, r.nl, 'Lançamento') + zones + log;
 }
 
 function openGame(id) {
@@ -292,6 +357,10 @@ export function init() {
     }
     else return;
     app.render(); window.scrollTo(0, 0); v.scrollTop = 0;
+  });
+  // jogo escolhido no fluxo do marcador
+  v.addEventListener('change', e => {
+    if (e.target.dataset.n === 'flow') { UI.ana.flow = e.target.value; app.render(); }
   });
   bindCharts(v);
   // ao rodar o iPad, volta a desenhar os gráficos à nova largura

@@ -215,7 +215,8 @@
     .pl{min-width:170px}
     .courtbox svg{height:auto;max-height:70vh}
     .log{max-height:260px}
-    .shotlayout{grid-template-columns:1fr}
+    .shotlayout{grid-template-columns:minmax(0,1fr)}
+    .zmap .zl{font-size:5.8px} .zmap .zs{font-size:4.2px} .zmap .zl.sm{font-size:3.8px} .zmap .zs.sm{font-size:3px}
     .view{height:auto}
   }
   @media (max-width:560px){
@@ -286,6 +287,31 @@
   .ctip .tr{display:flex;align-items:center;gap:6px}
   .ctip .tr i{width:12px;border-top:2px solid}
   .ctip .tr b{color:var(--ink);font-size:14px;font-variant-numeric:tabular-nums}
+  .clegend i.sq{width:11px;height:11px;border:0;border-radius:2px;vertical-align:-1px}
+  /* fluxo do marcador */
+  .chart .farea{fill-opacity:.38}
+  .chart .fline{stroke:var(--ink)}
+  .chart .fband{fill:var(--raise2);fill-opacity:.55}
+  .chart .qsep{stroke-dasharray:3 4}
+  select.pick{font:inherit;font-size:14px;color:var(--ink);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:7px 10px;max-width:100%;min-width:0}
+  select.pick:focus{outline:2px solid var(--accent);outline-offset:1px}
+  /* barras para os dois lados do zero */
+  .chart .bpos{fill:var(--made)} .chart .bneg{fill:var(--miss)}
+  .chart .cy.rl{fill:var(--ink);font-size:12px}
+  .chart .chit:hover{fill:rgba(255,255,255,.03)}
+  /* zonas quentes e frias */
+  .zmap svg{border-radius:10px}
+  .zmap .zf{stroke:var(--panel);stroke-width:.8;cursor:crosshair}
+  .zmap .zf:hover{stroke:var(--ink);stroke-width:.6}
+  .zmap .floor,.zmap .paintz{fill:none}
+  .zmap .ln,.zmap .hoop,.zmap text{pointer-events:none}
+  .zmap .zl{fill:var(--ink);font:600 4.6px var(--body);paint-order:stroke;stroke:rgba(15,18,22,.8);stroke-width:1.1px;stroke-linejoin:round}
+  .zmap .zs{fill:var(--ink);fill-opacity:.85;font:500 3.3px var(--body);paint-order:stroke;stroke:rgba(15,18,22,.8);stroke-width:.9px;stroke-linejoin:round}
+  .zmap .zl.sm{font-size:3.3px} .zmap .zs.sm{font-size:2.6px}
+  .zlegend{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute);margin:0 0 4px}
+  .zlegend .zsw{display:flex;gap:2px}
+  .zlegend .zsw i{width:18px;height:12px;border-radius:2px}
+  .insights li.zhot::before{background:#e8892c} .insights li.zcold::before{background:#4f93ea}
   .loginform{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end;max-width:720px}
   .vwrow{display:flex;flex-direction:column;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
   .vwrow .loginform{grid-template-columns:minmax(0,1fr) auto auto}
