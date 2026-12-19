@@ -12,6 +12,12 @@ export const teamGames = team => db.games
   .sort((a, b) => a.date.localeCompare(b.date));
 
 const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
+
+/* Minutos de um jogo: 4 períodos de 10 minutos e 5 por cada prolongamento. */
+export function gameMinutes(g) {
+  const lastQ = Math.max(4, g.q || 0, ...g.events.map(e => e.q || 0));
+  return 40 + 5 * (lastQ - 4);
+}
 const addInto = (t, s) => { Object.keys(t).forEach(k => { t[k] += s[k] || 0; }); return t; };
 const ratio = (a, b) => b > 0 ? a / b : null;
 export const plays = s => s.fga + .44 * s.fta + s.tov;
@@ -33,7 +39,8 @@ export function factors(live) {
     drb: ratio(drb, drb + oppOrb), nt: tr.length,
     ortg: p > 0 ? 100 * t.pts / p : null,
     drtg: p > 0 ? 100 * against / p : null,
-    pace: live.length && p > 0 ? p / live.length : null,
+    // ritmo: posses por 40 minutos (as do adversário contam-se iguais às nossas)
+    pace: live.length && p > 0 ? 40 * p / sum(live, x => gameMinutes(x.g)) : null,
     scUs: sum(live, x => x.st.sc.us), scThem: sum(tr, x => x.st.sc.them)
   };
 }
@@ -87,7 +94,101 @@ export function teamAnalysis(team) {
   A.players = playerRows(games);
   A.pairs = pairRows(live);
   A.assists = assistLinks(live);
+  A.trans = transitionStats(live);
+  // ritmo de cada jogo com registo ao vivo
+  A.pace = live.map(x => {
+    const p = poss(x.st.team), min = gameMinutes(x.g);
+    return { g: x.g, poss: p, min, pace: p > 0 ? 40 * p / min : null, us: x.st.team.pts, them: x.st.opp };
+  });
   return A;
+}
+
+/* Períodos em que o relógio da app correu: há tempos diferentes que se espalham por pelo menos um minuto.
+   Nos outros, o tempo das jogadas não serve para medir segundos. */
+export function clockPeriods(g) {
+  const by = {};
+  g.events.forEach(e => { if (e.q && typeof e.clock === 'number') (by[e.q] || (by[e.q] = [])).push(e.clock); });
+  const ok = new Set();
+  Object.entries(by).forEach(([q, c]) => {
+    if (c.length > 1 && new Set(c).size >= Math.min(3, c.length) && Math.max(...c) - Math.min(...c) >= 60) ok.add(+q);
+  });
+  return ok;
+}
+
+/* As posses de um jogo, pela ordem dos registos. Cada uma diz de quem é (us/them), como começou (trig) e quando
+   (t0, segundos que faltavam no período), quando houve a primeira ação (t1: lançamento, lance livre ou perda; para o
+   adversário, o cesto, o nosso desarme, ressalto defensivo ou roubo) e os pontos marcados.
+   Começos nossos: 'stl' roubo, 'drb' ressalto defensivo, 'opp' depois de pontos sofridos.
+   Começos do adversário: 'tov' perda nossa, 'miss' lançamento ou lance livre nosso falhado, 'made' cesto nosso.
+   '?' quando não se sabe (início do período, ou a posse anterior acabou sem registo, como uma perda do adversário
+   sem roubo). As faltas, assistências e substituições não mudam a posse. */
+const US_EV = new Set(['shot', 'ft', 'tov', 'orb']), THEM_EV = new Set(['opp', 'oorb', 'blk']);
+export function possessionsOf(g) {
+  const out = [], ok = clockPeriods(g);
+  let cur = null, pend = null, q = null;
+  const open = (team, e, trig, t0) => { cur = { team, q: e.q, trig, t0, t1: null, pts: 0, clock: ok.has(e.q) }; out.push(cur); pend = null; };
+  // a posse anterior acabou (pend diz para quem passou a bola); se agora regista a mesma equipa, a outra teve uma posse
+  // sem registos (por exemplo uma perda sem roubo): conta-se com 0 pontos e a nova começa sem se saber como
+  const fromPend = (team, e) => {
+    if (pend && pend.team === team) return open(team, e, pend.trig, pend.clock);
+    if (pend) open(pend.team, e, pend.trig, pend.clock);
+    open(team, e, '?', null);
+  };
+  const act = e => { if (cur.t1 == null) cur.t1 = e.clock; };
+  for (const e of g.events) {
+    if (!e.q || !(US_EV.has(e.t) || THEM_EV.has(e.t) || e.t === 'stl' || e.t === 'drb')) continue;
+    if (e.q !== q) { q = e.q; cur = null; pend = null; }
+    if (e.t === 'stl' || e.t === 'drb') {
+      // a posse do adversário acaba aqui (a falha ou a perda dele); se não tinha registos, abre-se agora
+      if (pend && pend.team === 'them') open('them', e, pend.trig, pend.clock);
+      if (cur && cur.team === 'them' && !pend) act(e);
+      open('us', e, e.t, e.clock);
+      continue;
+    }
+    if (US_EV.has(e.t)) {
+      // continua a mesma posse: lances livres a seguir a um lançamento ou a outro lance livre; ressalto ofensivo a seguir a uma falha
+      const cont = cur && cur.team === 'us' && (!pend || pend.team === 'them' && (e.t === 'ft' && pend.trig !== 'tov' || e.t === 'orb' && pend.trig === 'miss'));
+      if (cont) pend = null; else fromPend('us', e);
+      if (e.t === 'orb') continue;
+      act(e);
+      if (e.t === 'shot') { if (e.made) cur.pts += e.three ? 3 : 2; pend = { team: 'them', trig: e.made ? 'made' : 'miss', clock: e.clock }; }
+      else if (e.t === 'ft') { if (e.made) cur.pts += 1; pend = { team: 'them', trig: e.made ? 'made' : 'miss', clock: e.clock }; }
+      else pend = { team: 'them', trig: 'tov', clock: e.clock };
+      continue;
+    }
+    // registos do adversário: pontos, ressalto ofensivo dele, desarme nosso
+    const cont = cur && cur.team === 'them' && (!pend || pend.team === 'us' && (e.t === 'opp' || e.t === 'oorb'));
+    if (cont) pend = null; else fromPend('them', e);
+    if (e.t === 'oorb') continue;
+    act(e);
+    if (e.t === 'opp') { cur.pts += e.pts || 0; pend = { team: 'us', trig: 'opp', clock: e.clock }; }
+  }
+  return out;
+}
+
+/* Transição: pontos a seguir a roubos e a perdas, e (nos períodos com relógio) o contra-ataque.
+   Uma posse conta como contra-ataque quando a primeira ação acontece até FAST segundos depois de começar.
+   Com menos de 1 segundo não se conta (o relógio provavelmente estava parado). */
+export const FAST = 8;
+export function transitionStats(live) {
+  const blankT = () => ({ n: 0, pts: 0 });
+  const by = { us: {}, them: {} }, clk = { us: { fast: blankT(), set: blankT() }, them: { fast: blankT(), set: blankT() } };
+  const all = { us: blankT(), them: blankT() };
+  let periods = 0; const games = new Set();
+  live.forEach(({ g }) => {
+    const ok = clockPeriods(g);
+    if (ok.size) { periods += ok.size; games.add(g.id); }
+    possessionsOf(g).forEach(p => {
+      const b = by[p.team][p.trig] || (by[p.team][p.trig] = blankT());
+      b.n++; b.pts += p.pts; all[p.team].n++; all[p.team].pts += p.pts;
+      if (!p.clock || p.t0 == null || p.t1 == null || p.trig === '?') return;
+      const d = p.t0 - p.t1;
+      if (d < 1) return;
+      const c = clk[p.team][d <= FAST ? 'fast' : 'set'];
+      c.n++; c.pts += p.pts;
+    });
+  });
+  return { by, clk, all, periods, games: games.size };
 }
 
 /* Pontos (o que contam as posses) de um registo, como nos quintetos e no com e sem: f marcados, a sofridos, p posses. */

@@ -1,14 +1,14 @@
 import { db, P, UI, app, save, mode, TEAMS, surname, short } from '../state.js';
 import { $, esc, fmtDate, pct, sgn, pmCls, qLabel, pc, toast, shareFile } from '../util.js';
 import { preloadReport, reportModule } from '../pdf.js';
-import { teamAnalysis } from '../analysis.js';
+import { teamAnalysis, FAST } from '../analysis.js';
 import { playedIn } from '../stats.js';
 import { ZONES, FINE } from '../court.js';
-import { C_US, C_THEM, ZCOLORS, lineChart, bindCharts, shotsCard, flowChart, diffBars, zoneMap, fineTable, pairMatrix, assistNet, scatterChart } from './charts.js';
+import { C_US, C_THEM, ZCOLORS, lineChart, bindCharts, shotsCard, flowChart, diffBars, zoneMap, fineTable, pairMatrix, assistNet, scatterChart, pppBars } from './charts.js';
 
 /* Aba Análise: dados avançados de uma equipa (Sub18, Sub22, Seniores) e das suas jogadoras, só com os jogos terminados.
-   Os gráficos avançados (fluxo do marcador, zonas quentes e frias, rede de assistências, com e sem cada jogadora,
-   eficiência e volume, duplas) só aparecem na conta admin. */
+   Os gráficos avançados (transição, ritmo jogo a jogo, fluxo do marcador, zonas quentes e frias, rede de assistências, com e sem cada
+   jogadora, eficiência e volume, duplas) só aparecem na conta admin. */
 
 const f1 = v => v == null || !isFinite(v) ? '–' : (Math.abs(v) < .05 ? 0 : v).toFixed(1);
 const s1 = v => v == null || !isFinite(v) ? '–' : (v >= .05 ? '+' : '') + f1(v);
@@ -51,12 +51,12 @@ function teamView(an) {
       ${tile(f1(an.ptsAg / n), 'Pontos sofridos por jogo')}
       ${tile(s1((an.ptsFor - an.ptsAg) / n), 'Saldo por jogo', cls(an.ptsFor - an.ptsAg))}
       ${nl ? tile(f1(F.ortg), `Pontos marcados por 100 posses${live}`) + tile(f1(F.drtg), `Pontos sofridos por 100 posses${live}`)
-        + tile(s1(F.ortg - F.drtg), `Saldo por 100 posses${live}`, cls(F.ortg - F.drtg)) + tile(f1(F.pace), `Ritmo: posses por jogo${live}`) : ''}
+        + tile(s1(F.ortg - F.drtg), `Saldo por 100 posses${live}`, cls(F.ortg - F.drtg)) + tile(f1(F.pace), `Ritmo: posses por 40 minutos${live}`) : ''}
     </div>
-    <p class="legend">Por 100 posses compara jogos com ritmos diferentes. Posses (estimativa) = lançamentos de campo − ressaltos ofensivos + perdas de bola + 0,44 × lances livres; as do adversário contam-se iguais às nossas.${nl ? '' : ' Os números por posse precisam de jogos com registo ao vivo.'}</p></div>`;
+    <p class="legend">Por 100 posses compara jogos com ritmos diferentes. Posses (estimativa) = lançamentos de campo − ressaltos ofensivos + perdas de bola + 0,44 × lances livres; as do adversário contam-se iguais às nossas. O ritmo é o número de posses por 40 minutos (cada prolongamento conta 5 minutos).${nl ? '' : ' Os números por posse precisam de jogos com registo ao vivo.'}</p></div>`;
   if (!nl) return results + periodsCard(an) + evolutionCard(an);
   const admin = !mode.viewer;
-  return insightsCard(an) + results + factorsCard(an) + periodsCard(an) + (admin ? flowCard(an) : '')
+  return insightsCard(an) + results + factorsCard(an) + (admin ? transitionCard(an) + paceCard(an) : '') + periodsCard(an) + (admin ? flowCard(an) : '')
     + shotsCard(an.shots, an.nl, 'Lançamento da equipa') + (admin ? teamZonesCard(an) : '') + lineupsCard(an) + (admin ? assistCard(an) : '') + evolutionCard(an);
 }
 
@@ -232,6 +232,66 @@ function onOffCard(an) {
   return `<div class="card"><h2>Com e sem cada jogadora em campo</h2>${diffBars('onoff', rows)}
     <p class="legend">Cada barra é a diferença entre o saldo da equipa por 100 posses com a jogadora em campo e com ela no banco: para a direita, a equipa é melhor com ela; para a esquerda, sem ela. Toca numa barra para ver os dois saldos.
       Só os jogos com registo ao vivo, e só quem tem pelo menos ${MIN} posses em campo e ${MIN} no banco${out.length ? ` (ficam de fora: ${out.map(r => '#' + P[r.id].num).join(', ')})` : ''}. Com poucos jogos, uma diferença grande pode ser acaso: vê também as posses.</p></div>`;
+}
+
+/* ---------- Transição (conta admin) ---------- */
+
+function transitionCard(an) {
+  const T = an.trans, nl = an.nl, z = { n: 0, pts: 0 };
+  const u = k => T.by.us[k] || z, t = k => T.by.them[k] || z;
+  if (!T.all.us.n) return '';
+  const stl = u('stl'), tov = t('tov'), ppp = o => o.n ? (o.pts / o.n).toFixed(2) : '–';
+  const c = T.clk, hasClk = c.us.fast.n + c.us.set.n + c.them.fast.n + c.them.set.n > 0;
+  const share = (a, b) => a.pts + b.pts ? pct(a.pts, a.pts + b.pts) : '–';
+  const tiles = tile(f1(stl.pts / nl), `Pontos por jogo depois de um roubo de bola (${stl.pts} em ${stl.n} ${stl.n === 1 ? 'roubo' : 'roubos'})`)
+    + tile(f1(tov.pts / nl), `Pontos sofridos por jogo depois de uma perda de bola (${tov.pts} em ${tov.n} ${tov.n === 1 ? 'perda' : 'perdas'})`)
+    + tile(s1((stl.pts - tov.pts) / nl), 'Saldo por jogo: o que ganhamos com os roubos menos o que perdemos com as perdas', cls(stl.pts - tov.pts))
+    + (hasClk ? tile(share(c.us.fast, c.us.set), `Dos nossos pontos em contra-ataque (até ${FAST} s)`)
+      + tile(share(c.them.fast, c.them.set), `Dos pontos sofridos em contra-ataque do adversário (até ${FAST} s)`) : '');
+  const groups = [
+    { title: 'Ataque · pontos por posse', color: C_US, ref: T.all.us.pts / T.all.us.n, refName: 'média das nossas posses', rows: [
+      { label: 'Após roubo de bola', ...u('stl') }, { label: 'Após ressalto defensivo', ...u('drb') }, { label: 'Após pontos sofridos', ...u('opp') }] },
+    { title: 'Defesa · pontos sofridos por posse', color: C_THEM, ref: T.all.them.n ? T.all.them.pts / T.all.them.n : null, refName: 'média das posses do adversário', rows: [
+      { label: 'Após perda nossa', ...t('tov') }, { label: 'Após falha nossa', ...t('miss') }, { label: 'Após pontos nossos', ...t('made') }] }
+  ];
+  if (hasClk) groups.push({ title: `Contra-ataque (até ${FAST} s) e organizado`, color: C_US, rows: [
+    { label: 'Nós: contra-ataque', ...c.us.fast }, { label: 'Nós: ataque organizado', ...c.us.set },
+    { label: 'Adversário: contra-ataque', ...c.them.fast, color: C_THEM }, { label: 'Adversário: organizado', ...c.them.set, color: C_THEM }] });
+  const clkNote = hasClk
+    ? `Contra-ataque: a primeira ação da posse (lançamento, lance livre ou perda) acontece até ${FAST} segundos depois de recuperarmos a bola (roubo, ressalto defensivo ou depois de pontos sofridos), e o mesmo para o adversário. Só conta nos períodos em que o relógio da app correu (${T.periods} ${T.periods === 1 ? 'período' : 'períodos'} em ${games(T.games)}).`
+    : 'O contra-ataque (posses que acabam nos primeiros segundos) precisa do relógio da app a correr durante o jogo; ainda não há períodos com relógio nesta equipa.';
+  return `<div class="card"><h2>Transição</h2><div class="tiles" style="margin-bottom:12px">${tiles}</div>
+    ${pppBars('trans', groups)}
+    <p class="legend">Cada posse começa quando ganhamos a bola e acaba quando a perdemos (cesto, falha sem ressalto ofensivo ou perda); os ressaltos ofensivos e os lances livres ficam na mesma posse.
+      As barras mostram quantos pontos vale, em média, uma posse conforme começa (depois de um roubo, de um ressalto defensivo…); a linha tracejada é a média de todas, e o número a seguir ao valor é o número de posses.
+      ${clkNote} As perdas de bola do adversário sem roubo não são registadas, por isso os pontos depois de perdas do adversário contam só os roubos. Só os jogos com registo ao vivo. Toca numa barra para ver os números.</p></div>`;
+}
+
+/* ---------- Ritmo jogo a jogo (conta admin) ---------- */
+
+function paceCard(an) {
+  const rows = an.pace.filter(r => r.pace != null);
+  if (!rows.length) return '';
+  const avg = an.all.pace, wl = r => r.us > r.them ? 'w' : r.us < r.them ? 'l' : 'd';
+  const mean = list => list.length ? list.reduce((s, r) => s + r.pace, 0) / list.length : null;
+  const won = rows.filter(r => wl(r) === 'w'), lost = rows.filter(r => wl(r) === 'l');
+  const fast = rows.filter(r => r.pace > avg), slow = rows.filter(r => r.pace <= avg);
+  const rec = list => `${list.filter(r => wl(r) === 'w').length}–${list.filter(r => wl(r) === 'l').length}`;
+  const res = r => `${wl(r) === 'w' ? 'V' : wl(r) === 'l' ? 'D' : 'E'} ${r.us}–${r.them}`;
+  const top = rows.reduce((a, r) => r.pace > a.pace ? r : a), low = rows.reduce((a, r) => r.pace < a.pace ? r : a);
+  const labels = rows.map(r => ({ s: fmtDate(r.g.date), t: `${fmtDate(r.g.date)} · vs ${r.g.opponent} · ${res(r)}${r.min > 40 ? ' · prolongamento' : ''}` }));
+  const chart = lineChart('team-pace', labels, [{ name: 'Ritmo', color: C_US, vals: rows.map(r => Math.round(r.pace * 10) / 10) }],
+    { ref: { value: Math.round(avg * 10) / 10, label: 'média' }, zero: false });
+  const tiles = tile(f1(avg), `Ritmo médio: posses por 40 minutos (${games(rows.length)})`)
+    + (won.length ? tile(f1(mean(won)), `Ritmo nas vitórias (${games(won.length)})`) : '')
+    + (lost.length ? tile(f1(mean(lost)), `Ritmo nas derrotas (${games(lost.length)})`) : '')
+    + (rows.length >= 2 ? tile(rec(fast), `Vitórias–derrotas nos jogos mais rápidos do que a média (${games(fast.length)})`)
+      + tile(rec(slow), `Nos jogos mais lentos (${games(slow.length)})`) : '');
+  const ends = rows.length >= 2 ? ` O jogo mais rápido foi contra ${esc(top.g.opponent)} (${f1(top.pace)}, ${res(top)}) e o mais lento contra ${esc(low.g.opponent)} (${f1(low.pace)}, ${res(low)}).` : '';
+  return `<div class="card"><h2>Ritmo jogo a jogo</h2><div class="tiles" style="margin-bottom:12px">${tiles}</div>
+    <div class="label" style="margin-bottom:6px">Posses por 40 minutos</div>${chart}
+    <p class="legend">O ritmo é o número de posses por 40 minutos: quanto mais alto, mais rápido se jogou (cada prolongamento conta 5 minutos). As posses são a estimativa habitual, a mesma da tabela da evolução, e as do adversário contam-se iguais às nossas.
+      Comparar o ritmo das vitórias com o das derrotas mostra se a equipa ganha mais quando acelera ou quando controla o jogo.${ends} Só os jogos com registo ao vivo. Toca num ponto para ver o jogo.</p></div>`;
 }
 
 /* ---------- Eficiência e volume (conta admin) ---------- */

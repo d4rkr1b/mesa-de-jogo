@@ -9,7 +9,7 @@ Os jogos sem vídeo podem ser guardados **só com o boletim** (lançamentos de 2
 A aba **Análise** junta os jogos terminados de uma equipa. Em **Equipa** mostra:
 
 - uma leitura automática;
-- resultados e pontos por 100 posses;
+- resultados, pontos por 100 posses e o ritmo (posses por 40 minutos; cada prolongamento conta 5 minutos);
 - os quatro fatores, nas vitórias e nas derrotas;
 - a média de cada período;
 - o mapa de lançamentos da época;
@@ -22,6 +22,8 @@ Só na conta admin, a Análise tem ainda estes gráficos (a conta das jogadoras 
 
 - **Fluxo do marcador** (Equipa): escolhe um jogo com registo ao vivo e vê a diferença no marcador ao longo do jogo, com os maiores parciais a favor e contra. Tocar num ponto mostra o marcador, quem marcou e quem estava em campo. Nos períodos em que o relógio da app correu, cada ponto fica no seu minuto; nos outros, pela ordem em que foi registado.
 - **Com e sem cada jogadora em campo** (Jogadoras): uma barra por jogadora com a diferença entre o saldo da equipa por 100 posses com ela em campo e com ela no banco. Só entra quem tem pelo menos 20 posses em campo e 20 no banco.
+- **Transição** (Equipa): os pontos que marcamos depois de um roubo de bola e os que sofremos depois de uma perda, e quantos pontos vale em média uma posse conforme começa (depois de um roubo, de um ressalto defensivo, de pontos sofridos; e o mesmo para o adversário). Nos períodos em que o relógio da app correu, separa o contra-ataque (a primeira ação da posse até 8 segundos depois de ganhar a bola) do ataque organizado.
+- **Ritmo jogo a jogo** (Equipa): as posses por 40 minutos de cada jogo, a média, o ritmo nas vitórias e nas derrotas, e as vitórias e derrotas nos jogos mais rápidos e mais lentos do que a média.
 - **Rede de assistências** (Equipa): quem assiste quem. À esquerda quem faz a assistência, à direita quem marca, com linhas mais grossas para as ligações mais frequentes, e a parte dos cestos de campo que tiveram assistência.
 - **Eficiência e volume** (Jogadoras): um ponto por jogadora, com o uso (parte das posses que acabam nela) e o TS%. Mostra quem pode lançar mais e quem deve escolher melhor os lançamentos. Só quem tem pelo menos 10 lançamentos de campo.
 - **Duplas** (Jogadoras): um quadrado por par de jogadoras, com o saldo da equipa por 100 posses quando as duas estão em campo juntas, comparado com a média da equipa. Só os pares com pelo menos 15 posses juntas.
@@ -88,12 +90,12 @@ O `.github/workflows/deploy.yml` publica também no GitHub Pages enquanto existi
 - `src/main.js`: arranque, cabeçalho, separadores e relógio
 - `src/state.js`: dados, equipas e gravação no dispositivo (a conta de consulta guarda à parte)
 - `src/stats.js`: cálculo das estatísticas (eFG%, TS%, posses, quintetos, leitura automática)
-- `src/analysis.js`: cálculos da aba Análise (quatro fatores, períodos, quintetos da época, uso e saldo com e sem cada atleta, duplas e assistências)
+- `src/analysis.js`: cálculos da aba Análise (quatro fatores, períodos, quintetos da época, uso e saldo com e sem cada atleta, duplas, assistências e as posses de cada jogo para a transição)
 - `src/court.js`: geometria do campo FIBA
 - `src/report.js`: relatórios em PDF (de jogo e individuais)
 - `src/pdf.js`: carrega o gerador de PDF antes do toque, para a partilha no iPad
 - `src/sample.js`: dados de exemplo
 - `src/sync.js`: sincronização com o Supabase, conta admin e conta de consulta
 - `supabase/schema.sql`, `supabase/consulta.sql`: tabela dos dados e regras de acesso da conta das jogadoras
-- `src/views/`: `login` (página de entrada), `charts` (gráfico jogo a jogo, fluxo do marcador, barras com e sem, mapa de lançamentos, zonas quentes e frias, duplas, rede de assistências e eficiência e volume), `games` (época e jogos), `live` (registo), `reports` (ficha, lançamentos, quintetos), `analysis` (análise de equipa e das jogadoras), `athletes` (plantel por equipas, fichas, contas, cópias)
+- `src/views/`: `login` (página de entrada), `charts` (gráfico jogo a jogo, fluxo do marcador, barras com e sem, mapa de lançamentos, zonas quentes e frias, duplas, rede de assistências, eficiência e volume e pontos por posse da transição), `games` (época e jogos), `live` (registo), `reports` (ficha, lançamentos, quintetos), `analysis` (análise de equipa e das jogadoras), `athletes` (plantel por equipas, fichas, contas, cópias)
 - `prototipo.html`: o protótipo original, para referência

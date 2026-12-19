@@ -322,7 +322,10 @@
   .anet .lk{fill:none;stroke-opacity:.5;stroke-linecap:round;transition:stroke-opacity .15s;pointer-events:none}
   .anet .lh{fill:none;stroke:transparent;cursor:crosshair}
   .anet .nd{fill:var(--mute)}
-  .anet .nn2{fill:var(--mute);font-weight:600}
+  .chart .nn2{fill:var(--mute);font-weight:600}
+  /* transição */
+  .chart .halo{paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+  .chart .gt{fill:var(--mute);font:600 11px var(--body);letter-spacing:.06em;text-transform:uppercase}
   /* eficiência e volume */
   .chart .sd{stroke:var(--panel);stroke-width:2}
   .chart .qt{fill:var(--faint);font-size:11px;font-family:var(--body)}

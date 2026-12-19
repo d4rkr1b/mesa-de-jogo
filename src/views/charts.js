@@ -1,6 +1,6 @@
 import { $, esc, pct, fmtClock, qLabel } from '../util.js';
 import { P, short } from '../state.js';
-import { zoneTable } from '../analysis.js';
+import { zoneTable, clockPeriods } from '../analysis.js';
 import { ZONES, FINE, RA, TAN, BX, BY, courtLines, mark, fineZone, finePts } from '../court.js';
 
 /* Gráficos e mapa de lançamentos partilhados pela Análise e pela ficha da atleta. */
@@ -13,17 +13,20 @@ const tile = (v, k) => `<div class="tile"><div class="v">${v}</div><div class="k
 /* ---------- Gráfico de linhas ----------
    Um só eixo; legenda quando há mais de uma série; o valor do último jogo ao lado da linha;
    tocar ou passar o rato mostra os números desse jogo. Os jogos sem o número (ex.: boletim no eFG%) ficam em branco.
-   ref: linha de referência tracejada (ex.: a média), com o nome à direita. */
+   ref: linha de referência tracejada (ex.: a média), com o nome à direita.
+   zero: false deixa o eixo começar perto do valor mais baixo (para números que mudam pouco, como o ritmo). */
 const charts = {};
 const CH = 190, CL = 36, CR = 46, CT = 12, CB = 24;
 // desenhado à largura real do cartão (altura fixa), para o texto ficar sempre do mesmo tamanho
 const chartWidth = host => { const w = $(host).clientWidth; return w ? Math.max(300, Math.min(1100, w - 34)) : 640; };
 
-export function lineChart(id, labels, series, { unit = '', host = 'v-ana', ref = null, width = null, signed = false } = {}) {
+export function lineChart(id, labels, series, { unit = '', host = 'v-ana', ref = null, width = null, signed = false, zero = true } = {}) {
   const CW = width || chartWidth(host);
   const all = series.flatMap(s => s.vals).filter(v => v != null);
   if (!all.length) return '<p class="hint">Sem dados ainda.</p>';
-  const lo = Math.min(0, ...all), hi = Math.max(...all, 1);
+  const withRef = ref && ref.value != null ? [...all, ref.value] : all;
+  let lo = zero ? Math.min(0, ...all) : Math.min(...withRef), hi = zero ? Math.max(...all, 1) : Math.max(...withRef);
+  if (!zero) { const pad = Math.max(1, (hi - lo) * .15); lo -= pad; hi += pad; }
   const step = [1, 2, 5, 10, 20, 25, 50, 100].find(s => (hi - lo) / s <= 4) || 100;
   const top = Math.ceil(hi / step) * step, bot = Math.floor(lo / step) * step;
   const n = labels.length, w = CW - CL - CR, dx = n > 1 ? w / (n - 1) : w;
@@ -143,13 +146,9 @@ export function flowChart(id, g, { host = 'v-ana', width = null } = {}) {
   const CW = width || chartWidth(host), CH = 220, L = 38, R = 14, T = 26, B = 24;
   const evs = g.events.filter(e => e.q);
   const lastQ = Math.max(4, ...evs.map(e => e.q));
-  const dur = q => q > 4 ? 300 : 600, start = {}, clockOk = {}, cnt = {}, seen = {};
+  const dur = q => q > 4 ? 300 : 600, start = {}, clockOk = {}, cnt = {}, seen = {}, okSet = clockPeriods(g);
   let tot = 0;
-  for (let q = 1; q <= lastQ; q++) {
-    start[q] = tot; tot += dur(q);
-    const c = evs.filter(e => e.q === q && typeof e.clock === 'number').map(e => e.clock);
-    clockOk[q] = c.length > 1 && new Set(c).size >= Math.min(3, c.length) && Math.max(...c) - Math.min(...c) >= 60;
-  }
+  for (let q = 1; q <= lastQ; q++) { start[q] = tot; tot += dur(q); clockOk[q] = okSet.has(q); }
   evs.forEach(e => { cnt[e.q] = (cnt[e.q] || 0) + 1; });
   const w = CW - L - R, X = t => L + w * t / tot;
   const pts = []; let us = 0, them = 0, lastT = 0;
@@ -442,4 +441,46 @@ export function scatterChart(id, pts, { xRef, yRef, host = 'v-ana', width = null
   });
   charts[id] = { tip: i => pts[i].tip };
   return `<div class="chart" data-chart="${id}"><svg viewBox="0 0 ${CW} ${CH}" role="img" aria-label="Eficiência e volume de lançamento">${svg}</svg><div class="ctip" hidden></div></div>`;
+}
+
+/* ---------- Pontos por posse, por grupos ----------
+   groups: [{ title, color, ref, refName, rows: [{ label, pts, n, color? }] }]. Uma barra por linha, a começar no zero,
+   com os pontos por posse e o número de posses; a linha tracejada de cada grupo é a média (ref). */
+export function pppBars(id, groups, { host = 'v-ana', width = null } = {}) {
+  groups = groups.map(g => ({ ...g, rows: g.rows.filter(r => r.n > 0) })).filter(g => g.rows.length);
+  if (!groups.length) return '<p class="hint">Sem dados ainda.</p>';
+  // em ecrãs estreitos o nome fica por cima da barra, para a barra ter a largura toda
+  const CW = width || chartWidth(host), narrow = CW < 480, RH = narrow ? 40 : 28, GH = 30, BH = 14, B = 22;
+  const longest = Math.max(...groups.flatMap(g => g.rows.map(r => r.label.length)));
+  const LW = narrow ? -8 : Math.min(Math.round(CW * .34), Math.round(longest * 6.6) + 10), VW = narrow ? 76 : 112;
+  const barY = y => narrow ? y + 18 : y + (RH - BH) / 2, labY = y => narrow ? y + 12 : y + RH / 2 + 4, valY = y => barY(y) + BH / 2 + 4;
+  const vals = groups.flatMap(g => g.rows.map(r => r.pts / r.n).concat(g.ref != null ? [g.ref] : []));
+  const m = Math.max(.5, ...vals), step = [.25, .5, 1].find(s => m / s <= 4) || 2, max = Math.ceil(m / step) * step;
+  const x0 = LW + 8, x1 = CW - VW, X = v => x0 + (x1 - x0) * v / max;
+  const CH = groups.length * GH + groups.reduce((a, g) => a + g.rows.length, 0) * RH + B;
+  const f2 = v => v.toFixed(2);
+  let svg = '', y = 0; const tips = [];
+  groups.forEach(g => {
+    svg += `<text class="gt" x="0" y="${y + 19}">${esc(g.title)}</text>`;
+    const top = y + GH; y = top;
+    for (let v = 0; v <= max + 1e-9; v += step) svg += `<line class="cg${v === 0 ? ' zero' : ''}" x1="${X(v)}" x2="${X(v)}" y1="${top}" y2="${top + g.rows.length * RH}"/>`;
+    if (g.ref != null) svg += `<line class="cref" x1="${X(g.ref)}" x2="${X(g.ref)}" y1="${top + 2}" y2="${top + g.rows.length * RH - 2}"/>`;
+    g.rows.forEach(r => {
+      const v = r.pts / r.n, by = barY(y), b = X(v), len = b - x0, rr = Math.min(4, len), ci = tips.length;
+      svg += `<text class="cy rl${narrow ? ' halo' : ''}" x="0" y="${labY(y)}">${esc(r.label)}</text>`;
+      if (len >= .5) svg += `<path d="M${x0} ${by}H${b - rr}Q${b} ${by} ${b} ${by + rr}V${by + BH - rr}Q${b} ${by + BH} ${b - rr} ${by + BH}H${x0}Z" fill="${r.color || g.color}"/>`;
+      svg += `<text class="cv halo" x="${b + 6}" y="${valY(y)}">${f2(v)} <tspan class="nn2">· ${r.n}${narrow ? '' : r.n === 1 ? ' posse' : ' posses'}</tspan></text>`;
+      svg += `<rect class="chit" data-ci="${ci}" x="0" y="${y}" width="${CW}" height="${RH}"/>`;
+      tips.push({ head: r.label, rows: [
+        { k: r.color || g.color, b: f2(v), t: 'pontos por posse' },
+        { b: String(r.pts), t: r.pts === 1 ? 'ponto' : 'pontos' },
+        { b: String(r.n), t: r.n === 1 ? 'posse' : 'posses' },
+        ...(g.ref != null ? [{ b: f2(g.ref), t: g.refName || 'média' }] : [])
+      ] });
+      y += RH;
+    });
+  });
+  for (let v = 0; v <= max + 1e-9; v += step) svg += `<text class="cx" x="${X(v)}" y="${CH - 6}" text-anchor="${v === 0 && x0 < 10 ? 'start' : 'middle'}">${+v.toFixed(2)}</text>`;
+  charts[id] = { tip: i => tips[i] };
+  return `<div class="chart" data-chart="${id}"><svg viewBox="0 0 ${CW} ${CH}" role="img" aria-label="Pontos por posse">${svg}</svg><div class="ctip" hidden></div></div>`;
 }
