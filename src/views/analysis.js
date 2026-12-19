@@ -1,4 +1,4 @@
-import { db, P, UI, app, save, mode, TEAMS, surname, short } from '../state.js';
+import { db, P, UI, app, save, TEAMS, surname, short } from '../state.js';
 import { $, esc, fmtDate, pct, sgn, pmCls, qLabel, pc, toast, shareFile } from '../util.js';
 import { preloadReport, reportModule } from '../pdf.js';
 import { teamAnalysis, FAST } from '../analysis.js';
@@ -6,9 +6,7 @@ import { playedIn } from '../stats.js';
 import { ZONES, FINE } from '../court.js';
 import { C_US, C_THEM, ZCOLORS, lineChart, bindCharts, shotsCard, flowChart, diffBars, zoneMap, fineTable, pairMatrix, assistNet, scatterChart, pppBars } from './charts.js';
 
-/* Aba Análise: dados avançados de uma equipa (Sub18, Sub22, Seniores) e das suas jogadoras, só com os jogos terminados.
-   Os gráficos avançados (transição, ritmo jogo a jogo, fluxo do marcador, zonas quentes e frias, rede de assistências, com e sem cada
-   jogadora, eficiência e volume, duplas) só aparecem na conta admin. */
+/* Aba Análise: dados avançados de uma equipa (Sub18, Sub22, Seniores) e das suas jogadoras, só com os jogos terminados. */
 
 const f1 = v => v == null || !isFinite(v) ? '–' : (Math.abs(v) < .05 ? 0 : v).toFixed(1);
 const s1 = v => v == null || !isFinite(v) ? '–' : (v >= .05 ? '+' : '') + f1(v);
@@ -55,9 +53,8 @@ function teamView(an) {
     </div>
     <p class="legend">Por 100 posses compara jogos com ritmos diferentes. Posses (estimativa) = lançamentos de campo − ressaltos ofensivos + perdas de bola + 0,44 × lances livres; as do adversário contam-se iguais às nossas. O ritmo é o número de posses por 40 minutos (cada prolongamento conta 5 minutos).${nl ? '' : ' Os números por posse precisam de jogos com registo ao vivo.'}</p></div>`;
   if (!nl) return results + periodsCard(an) + evolutionCard(an);
-  const admin = !mode.viewer;
-  return insightsCard(an) + results + factorsCard(an) + (admin ? transitionCard(an) + paceCard(an) : '') + periodsCard(an) + (admin ? flowCard(an) : '')
-    + shotsCard(an.shots, an.nl, 'Lançamento da equipa') + (admin ? teamZonesCard(an) : '') + lineupsCard(an) + (admin ? assistCard(an) : '') + evolutionCard(an);
+  return insightsCard(an) + results + factorsCard(an) + transitionCard(an) + paceCard(an) + periodsCard(an) + flowCard(an)
+    + shotsCard(an.shots, an.nl, 'Lançamento da equipa') + teamZonesCard(an) + lineupsCard(an) + assistCard(an) + evolutionCard(an);
 }
 
 const FACTORS = [
@@ -173,7 +170,7 @@ function evolutionCard(an) {
     <p class="legend">Toca num ponto do gráfico para ver os números desse jogo, ou num jogo da tabela para abrir a ficha.</p></div>`;
 }
 
-/* ---------- Fluxo do marcador (conta admin) ---------- */
+/* ---------- Fluxo do marcador ---------- */
 
 function flowCard(an) {
   const live = an.live.filter(x => x.g.events.some(e => (e.t === 'shot' || e.t === 'ft') && e.made || e.t === 'opp'));
@@ -184,7 +181,7 @@ function flowCard(an) {
     ${flowChart('flow', cur.g)}</div>`;
 }
 
-/* ---------- Zonas quentes e frias (conta admin) ---------- */
+/* ---------- Zonas quentes e frias ---------- */
 
 const swatches = (lo = 'Mais fria', hi = 'Mais quente') => `<div class="zlegend"><span>${lo}</span><span class="zsw">${ZCOLORS.map(c => `<i style="background:${c}"></i>`).join('')}</span><span>${hi}</span></div>`;
 
@@ -209,7 +206,7 @@ function teamZonesCard(an) {
   return zonesCard('zones-team', an.shots, { ref, refName: 'média da equipa em todos os lançamentos', min: 10, compare: `a média de todos os lançamentos da equipa (${ref.toFixed(2)} pts por lançamento)` });
 }
 
-/* ---------- Com e sem cada jogadora em campo (conta admin) ---------- */
+/* ---------- Com e sem cada jogadora em campo ---------- */
 
 function onOffCard(an) {
   const MIN = 20;
@@ -234,7 +231,7 @@ function onOffCard(an) {
       Só os jogos com registo ao vivo, e só quem tem pelo menos ${MIN} posses em campo e ${MIN} no banco${out.length ? ` (ficam de fora: ${out.map(r => '#' + P[r.id].num).join(', ')})` : ''}. Com poucos jogos, uma diferença grande pode ser acaso: vê também as posses.</p></div>`;
 }
 
-/* ---------- Transição (conta admin) ---------- */
+/* ---------- Transição ---------- */
 
 function transitionCard(an) {
   const T = an.trans, nl = an.nl, z = { n: 0, pts: 0 };
@@ -267,7 +264,7 @@ function transitionCard(an) {
       ${clkNote} As perdas de bola do adversário sem roubo não são registadas, por isso os pontos depois de perdas do adversário contam só os roubos. Só os jogos com registo ao vivo. Toca numa barra para ver os números.</p></div>`;
 }
 
-/* ---------- Ritmo jogo a jogo (conta admin) ---------- */
+/* ---------- Ritmo jogo a jogo ---------- */
 
 function paceCard(an) {
   const rows = an.pace.filter(r => r.pace != null);
@@ -294,7 +291,7 @@ function paceCard(an) {
       Comparar o ritmo das vitórias com o das derrotas mostra se a equipa ganha mais quando acelera ou quando controla o jogo.${ends} Só os jogos com registo ao vivo. Toca num ponto para ver o jogo.</p></div>`;
 }
 
-/* ---------- Eficiência e volume (conta admin) ---------- */
+/* ---------- Eficiência e volume ---------- */
 
 function effCard(an) {
   const MIN = 10;
@@ -317,7 +314,7 @@ function effCard(an) {
       Só os jogos com registo ao vivo, e só quem tem pelo menos ${MIN} lançamentos de campo${out.length ? ` (ficam de fora: ${out.map(r => '#' + P[r.id].num).join(', ')})` : ''}.</p></div>`;
 }
 
-/* ---------- Duplas (conta admin) ---------- */
+/* ---------- Duplas ---------- */
 
 function pairsCard(an) {
   const MIN = 15, F = an.all;
@@ -339,7 +336,7 @@ function pairsCard(an) {
       Quadrados vazios: nunca jogaram juntas. Toca num quadrado para ver os números. Com poucas posses, o saldo muda muito de jogo para jogo.</p></div></div></div>`;
 }
 
-/* ---------- Rede de assistências (conta admin) ---------- */
+/* ---------- Rede de assistências ---------- */
 
 function assistCard(an) {
   const { links, made, assisted } = an.assists;
@@ -402,7 +399,7 @@ function playersTable(an) {
       <b>Uso</b>: parte das posses da equipa que acabam nela (lançamento, lance livre ou perda) enquanto está em campo ·
       <b>Em campo</b> e <b>Fora</b>: saldo da equipa por 100 posses com ela em campo e sem ela · <b>Dif.</b> a diferença entre os dois.
       Toca numa jogadora para ver a análise dela nesta equipa.</p></div>`
-    + (mode.viewer ? '' : onOffCard(an) + effCard(an) + pairsCard(an));
+    + onOffCard(an) + effCard(an) + pairsCard(an);
 }
 
 function playerView(an, r) {
@@ -452,7 +449,7 @@ function playerView(an, r) {
     <thead><tr><th>Data</th><th style="text-align:left">Adversário</th><th>Resultado</th><th>PTS</th><th>LC</th><th>3P</th><th>LL</th><th>RT</th><th>AST</th><th>PB</th><th>FP</th><th>+/−</th></tr></thead>
     <tbody>${rows}</tbody></table></div>
     <p class="legend">Toca num jogo para abrir a ficha desse jogo.</p></div>`;
-  const zones = mode.viewer ? '' : zonesCard('zones-pl', shots, { ref: fineTable(an.shots), refName: 'a equipa nesta zona', min: 5, compare: 'a equipa na mesma zona' });
+  const zones = zonesCard('zones-pl', shots, { ref: fineTable(an.shots), refName: 'a equipa nesta zona', min: 5, compare: 'a equipa na mesma zona' });
   return head + tiles + evo + shotsCard(shots, r.nl, 'Lançamento') + zones + log;
 }
 
