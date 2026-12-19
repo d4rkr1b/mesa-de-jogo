@@ -85,7 +85,54 @@ export function teamAnalysis(team) {
   A.lineups = Object.values(lu);
 
   A.players = playerRows(games);
+  A.pairs = pairRows(live);
+  A.assists = assistLinks(live);
   return A;
+}
+
+/* Pontos (o que contam as posses) de um registo, como nos quintetos e no com e sem: f marcados, a sofridos, p posses. */
+function swing(e) {
+  if (e.t === 'shot') return { f: e.made ? (e.three ? 3 : 2) : 0, a: 0, p: 1 };
+  if (e.t === 'ft') return { f: e.made ? 1 : 0, a: 0, p: .44 };
+  if (e.t === 'tov') return { f: 0, a: 0, p: 1 };
+  if (e.t === 'orb') return { f: 0, a: 0, p: -1 };
+  if (e.t === 'opp') return { f: 0, a: e.pts, p: 0 };
+  return null;
+}
+
+/* Duplas: para cada par de jogadoras, o que a equipa fez com as duas em campo ao mesmo tempo.
+   Chave 'idA|idB' (ids por ordem). */
+export function pairRows(live) {
+  const pr = {};
+  live.forEach(({ g }) => g.events.forEach(e => {
+    const s = e.on && swing(e); if (!s) return;
+    const on = e.on.slice().sort();
+    for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) {
+      const k = on[i] + '|' + on[j], r = pr[k] || (pr[k] = { a: on[i], b: on[j], for: 0, against: 0, poss: 0 });
+      r.for += s.f; r.against += s.a; r.poss += s.p;
+    }
+  }));
+  return pr;
+}
+
+/* Rede de assistências: a app regista a assistência logo a seguir ao cesto, por isso quem marcou é o do cesto anterior.
+   links: [{ from (quem assistiu), to (quem marcou), n, pts }]; made: cestos de campo; assisted: os que tiveram assistência. */
+export function assistLinks(live) {
+  const links = {}; let made = 0, assisted = 0;
+  live.forEach(({ g }) => g.events.forEach((e, i, ev) => {
+    if (e.t === 'shot' && e.made) made++;
+    if (e.t !== 'ast' || !e.p) return;
+    for (let j = i - 1; j >= Math.max(0, i - 3); j--) {
+      const s = ev[j];
+      if (s.t !== 'shot') continue;
+      if (s.made && s.p && s.p !== e.p) {
+        const k = e.p + '>' + s.p, r = links[k] || (links[k] = { from: e.p, to: s.p, n: 0, pts: 0 });
+        r.n++; r.pts += s.three ? 3 : 2; assisted++;
+      }
+      break;
+    }
+  }));
+  return { links: Object.values(links), made, assisted };
 }
 
 /* Uma linha por jogadora que jogou nestes jogos ([{ g, st, box }]). Para cada uma, o que a equipa fez com ela em campo

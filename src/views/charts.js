@@ -312,3 +312,134 @@ export function zoneMap(id, shots, { ref, refName, min = 5 }) {
   const html = `<div class="chart zmap" data-chart="${id}"><svg viewBox="-2 -2 154 144" role="img" aria-label="Zonas quentes e frias">${s}</svg><div class="ctip" hidden></div></div>`;
   return { html, info };
 }
+
+/* ---------- Duplas ----------
+   Um quadro com uma célula por par de jogadoras (só metade, porque o par A–B é o mesmo que B–A).
+   A célula tem o saldo da equipa por 100 posses com as duas em campo; a cor compara-o com a média da equipa
+   (laranja melhor, azul pior, cinzento quase igual). Pares com menos de min posses juntas ficam escuros, sem número. */
+const pLevel = d => { const a = Math.abs(d), s = a < 5 ? 0 : a < 15 ? 1 : a < 30 ? 2 : 3; return 3 + Math.sign(d) * s; };
+const darkInk = lv => lv === 0 || lv === 6;
+const s1t = v => (v >= .5 ? '+' : v <= -.5 ? '−' : '') + Math.abs(Math.round(v));
+
+export function pairMatrix(id, ids, pairs, { ref, min = 15, host = 'v-ana', width = null } = {}) {
+  const CW = width || chartWidth(host), n = ids.length;
+  if (n < 2) return '<p class="hint">Sem dados ainda.</p>';
+  const wide = CW >= 560, LW = wide ? 112 : 30, TOP = 20;
+  const cs = Math.max(18, Math.min(46, Math.floor((CW - LW) / (n - 1))));
+  const CH = TOP + (n - 1) * cs + 4, W = LW + (n - 1) * cs;
+  const pair = (a, b) => pairs[a < b ? a + '|' + b : b + '|' + a];
+  const lab = id => P[id] ? (wide ? `${P[id].num} · ${short(P[id]).split(' ').pop()}` : String(P[id].num)) : '?';
+  const cells = [];
+  let svg = '';
+  for (let j = 0; j < n - 1; j++) svg += `<text class="cx" x="${LW + j * cs + cs / 2}" y="${TOP - 6}" text-anchor="middle">${P[ids[j]] ? P[ids[j]].num : '?'}</text>`;
+  for (let i = 1; i < n; i++) {
+    const y = TOP + (i - 1) * cs;
+    svg += `<text class="cy rl" x="${LW - 6}" y="${y + cs / 2 + 4}" text-anchor="end">${esc(lab(ids[i]))}</text>`;
+    for (let j = 0; j < i; j++) {
+      const r = pair(ids[i], ids[j]), x = LW + j * cs;
+      const ok = r && r.poss >= min, net = ok ? 100 * (r.for - r.against) / r.poss : null, lv = ok ? pLevel(net - ref) : null;
+      const ci = cells.length; cells.push({ a: ids[i], b: ids[j], r, net });
+      svg += `<rect ${ok || (r && r.poss > 0) ? 'class="pc" ' : ''}data-ci="${ci}" x="${x + 1}" y="${y + 1}" width="${cs - 2}" height="${cs - 2}" rx="3" ${ok ? `fill="${ZCOLORS[lv]}"` : r && r.poss > 0 ? `fill="${ZFEW}"` : 'class="pc pe"'}/>`;
+      if (ok && cs >= 22) svg += `<text class="pcv${darkInk(lv) ? ' dk' : ''}" x="${x + cs / 2}" y="${y + cs / 2 + 4}" text-anchor="middle">${s1t(net)}</text>`;
+    }
+  }
+  charts[id] = {
+    tip: i => {
+      const c = cells[i], r = c.r, [A, B] = [P[c.a], P[c.b]].sort((p, q) => (p ? p.num : 0) - (q ? q.num : 0));
+      const head = `#${A ? A.num : '?'} ${A ? short(A) : ''} e #${B ? B.num : '?'} ${B ? short(B) : ''}`;
+      if (!r || r.poss < 1) return { head, rows: [{ t: 'Nunca estiveram juntas em campo' }] };
+      return { head, rows: [
+        { b: c.net == null ? '–' : (c.net >= 0 ? '+' : '−') + Math.abs(c.net).toFixed(1), t: `por 100 posses juntas (~${Math.round(r.poss)} posses)` },
+        { b: `${r.for}–${r.against}`, t: 'pontos marcados e sofridos com as duas em campo' },
+        { b: (ref >= 0 ? '+' : '−') + Math.abs(ref).toFixed(1), t: 'média da equipa' },
+        ...(c.net == null ? [{ t: `Menos de ${min} posses juntas: fica de fora da comparação` }] : [])
+      ] };
+    }
+  };
+  return `<div class="chart pmat" data-chart="${id}"><svg viewBox="0 0 ${W} ${CH}" style="max-width:${W}px" role="img" aria-label="Saldo de cada dupla">${svg}</svg><div class="ctip" hidden></div></div>`;
+}
+
+/* ---------- Rede de assistências ----------
+   À esquerda quem assiste, à direita quem marca; a grossura de cada linha é o número de assistências entre as duas.
+   Passar por cima de uma jogadora (ou de uma linha) deixa só as ligações dela. */
+export function assistNet(id, links, { host = 'v-ana', width = null } = {}) {
+  if (!links.length) return '<p class="hint">Ainda não há assistências registadas.</p>';
+  const CW = width || chartWidth(host), RH = 28, T = 26, B = 6;
+  const tot = (key) => { const m = {}; links.forEach(l => { m[l[key]] = (m[l[key]] || 0) + l.n; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+  const left = tot('from'), right = tot('to'), rows = Math.max(left.length, right.length);
+  const CH = T + rows * RH + B, LW = Math.min(150, Math.round(CW * .3)), max = Math.max(...links.map(l => l.n));
+  const lx = LW + 8, rx = CW - LW - 8, ly = i => T + i * RH + RH / 2;
+  const li = Object.fromEntries(left.map(([id], i) => [id, i])), ri = Object.fromEntries(right.map(([id], i) => [id, i]));
+  const name = id => P[id] ? `${P[id].num} · ${short(P[id])}` : '?';
+  let svg = `<text class="cx" x="${LW}" y="14" text-anchor="end">Assiste</text><text class="cx" x="${CW - LW}" y="14">Marca</text>`;
+  let css = '';
+  const sorted = links.slice().sort((a, b) => a.n - b.n);
+  sorted.forEach((l, k) => {
+    const y1 = ly(li[l.from]), y2 = ly(ri[l.to]), xm = (lx + rx) / 2, w = 1.5 + 8.5 * l.n / max;
+    const d = `M${lx} ${y1}C${xm} ${y1} ${xm} ${y2} ${rx} ${y2}`;
+    svg += `<path class="lk f${li[l.from]} t${ri[l.to]} x${k}" d="${d}" stroke="${C_US}" stroke-width="${w.toFixed(1)}"/>`;
+    svg += `<path class="lh x${k}" data-ci="${k}" d="${d}" stroke-width="${Math.max(12, w + 6)}"/>`;
+    css += `[data-chart="${id}"]:has(.lh.x${k}:hover) .lk:not(.x${k}){stroke-opacity:.08}`;
+  });
+  left.forEach(([pid, n], i) => {
+    svg += `<rect class="nd" x="${lx - 6}" y="${ly(i) - 7}" width="6" height="14" rx="2"/><text class="cy rl" x="${lx - 12}" y="${ly(i) + 4}" text-anchor="end">${esc(name(pid))} <tspan class="nn2">(${n})</tspan></text>`;
+    svg += `<rect class="nh chit l${i}" data-ci="${sorted.length + i}" x="0" y="${ly(i) - RH / 2}" width="${lx}" height="${RH}"/>`;
+    css += `[data-chart="${id}"]:has(.nh.l${i}:hover) .lk:not(.f${i}){stroke-opacity:.08}`;
+  });
+  right.forEach(([pid, n], i) => {
+    svg += `<rect class="nd" x="${rx}" y="${ly(i) - 7}" width="6" height="14" rx="2"/><text class="cy rl" x="${rx + 12}" y="${ly(i) + 4}">${esc(name(pid))} <tspan class="nn2">(${n})</tspan></text>`;
+    svg += `<rect class="nh chit r${i}" data-ci="${sorted.length + left.length + i}" x="${rx}" y="${ly(i) - RH / 2}" width="${CW - rx}" height="${RH}"/>`;
+    css += `[data-chart="${id}"]:has(.nh.r${i}:hover) .lk:not(.t${i}){stroke-opacity:.08}`;
+  });
+  const tag = id => P[id] ? `#${P[id].num} ${short(P[id])}` : '?';
+  charts[id] = {
+    tip: i => {
+      if (i < sorted.length) { const l = sorted[i]; return { head: `${tag(l.from)} → ${tag(l.to)}`, rows: [{ b: String(l.n), t: l.n === 1 ? 'assistência' : 'assistências' }, { b: String(l.pts), t: 'pontos desses cestos' }] }; }
+      const isL = i < sorted.length + left.length, [pid, n] = isL ? left[i - sorted.length] : right[i - sorted.length - left.length];
+      const mine = links.filter(l => (isL ? l.from : l.to) === pid).sort((a, b) => b.n - a.n);
+      return { head: tag(pid), rows: [
+        { b: String(n), t: isL ? (n === 1 ? 'assistência' : 'assistências') : (n === 1 ? 'cesto assistido' : 'cestos assistidos') },
+        ...mine.slice(0, 5).map(l => ({ k: C_US, b: String(l.n), t: (isL ? 'para ' : 'de ') + tag(isL ? l.to : l.from) }))
+      ] };
+    }
+  };
+  return `<div class="chart anet" data-chart="${id}"><style>${css}</style><svg viewBox="0 0 ${CW} ${CH}" role="img" aria-label="Rede de assistências">${svg}</svg><div class="ctip" hidden></div></div>`;
+}
+
+/* ---------- Eficiência e volume ----------
+   Um ponto por jogadora: para a direita, mais posses acabam nela (uso); para cima, mais eficiente (TS%).
+   As linhas tracejadas são as médias (uso de 20%: uma em cada cinco; TS% da equipa) e dividem o gráfico em quatro. */
+export function scatterChart(id, pts, { xRef, yRef, host = 'v-ana', width = null } = {}) {
+  if (!pts.length) return '<p class="hint">Sem dados ainda.</p>';
+  const CW = width || chartWidth(host), CH = 300, L = 46, R = 14, T = 14, B = 40;
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+  const xmax = Math.max(.3, Math.ceil((Math.max(...xs, xRef) + .03) * 20) / 20);
+  const ylo = Math.max(0, Math.floor((Math.min(...ys, yRef) - .05) * 10) / 10), yhi = Math.min(1.2, Math.ceil((Math.max(...ys, yRef) + .05) * 10) / 10);
+  const X = v => L + (CW - L - R) * v / xmax, Y = v => T + (CH - T - B) * (yhi - v) / (yhi - ylo);
+  let svg = '';
+  for (let v = ylo; v <= yhi + 1e-9; v += .1) svg += `<line class="cg" x1="${L}" x2="${CW - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="cy" x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${Math.round(v * 100)}%</text>`;
+  for (let v = 0; v <= xmax + 1e-9; v += .05) if (Math.round(v * 100) % 10 === 0 || xmax <= .3) svg += `<text class="cx" x="${X(v)}" y="${CH - B + 16}" text-anchor="middle">${Math.round(v * 100)}%</text>`;
+  svg += `<text class="cx" x="${(L + CW - R) / 2}" y="${CH - 4}" text-anchor="middle">Uso: parte das posses que acabam nela →</text>`;
+  svg += `<text class="cx" transform="translate(11 ${(T + CH - B) / 2}) rotate(-90)" text-anchor="middle">TS% (eficiência) →</text>`;
+  svg += `<line class="cref" x1="${X(xRef)}" x2="${X(xRef)}" y1="${T}" y2="${CH - B}"/><line class="cref" x1="${L}" x2="${CW - R}" y1="${Y(yRef)}" y2="${Y(yRef)}"/>`;
+  const q = (x, y, t, a) => `<text class="qt" x="${x}" y="${y}" text-anchor="${a}">${t}</text>`;
+  const wide = CW >= 520;
+  svg += q(CW - R - 4, T + 12, 'Muito e bem', 'end') + q(L + 6, T + 12, wide ? 'Pouco e bem: pode lançar mais' : 'Pouco e bem', 'start')
+    + q(CW - R - 4, CH - B - 6, wide ? 'Muito e mal: escolher melhor' : 'Muito e mal', 'end') + q(L + 6, CH - B - 6, 'Pouco e mal', 'start');
+  // números ao lado dos pontos: à direita, ou à esquerda se chocarem com outro já posto
+  const placed = [];
+  pts.slice().sort((a, b) => a.y - b.y).forEach(p => {
+    const cx = X(p.x), cy = Y(p.y);
+    let lx = cx + 9, anchor = 'start';
+    if (placed.some(o => Math.abs(o.y - cy) < 12 && o.x1 > lx - 2 && o.x0 < lx + 20)) { lx = cx - 9; anchor = 'end'; }
+    placed.push({ x0: anchor === 'start' ? lx : lx - 20, x1: anchor === 'start' ? lx + 20 : lx, y: cy });
+    p._l = { x: lx, y: cy + 4, a: anchor };
+  });
+  pts.forEach((p, i) => {
+    svg += `<circle class="sd" cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="6" fill="${C_US}"/>`;
+    svg += `<text class="cv" x="${p._l.x.toFixed(1)}" y="${p._l.y.toFixed(1)}" text-anchor="${p._l.a}">${esc(p.label)}</text>`;
+    svg += `<circle class="chit" data-ci="${i}" cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="13"/>`;
+  });
+  charts[id] = { tip: i => pts[i].tip };
+  return `<div class="chart" data-chart="${id}"><svg viewBox="0 0 ${CW} ${CH}" role="img" aria-label="Eficiência e volume de lançamento">${svg}</svg><div class="ctip" hidden></div></div>`;
+}

@@ -4,10 +4,11 @@ import { preloadReport, reportModule } from '../pdf.js';
 import { teamAnalysis } from '../analysis.js';
 import { playedIn } from '../stats.js';
 import { ZONES, FINE } from '../court.js';
-import { C_US, C_THEM, ZCOLORS, lineChart, bindCharts, shotsCard, flowChart, diffBars, zoneMap, fineTable } from './charts.js';
+import { C_US, C_THEM, ZCOLORS, lineChart, bindCharts, shotsCard, flowChart, diffBars, zoneMap, fineTable, pairMatrix, assistNet, scatterChart } from './charts.js';
 
 /* Aba Análise: dados avançados de uma equipa (Sub18, Sub22, Seniores) e das suas jogadoras, só com os jogos terminados.
-   O fluxo do marcador, as barras com e sem cada jogadora e as zonas quentes e frias só aparecem na conta admin. */
+   Os gráficos avançados (fluxo do marcador, zonas quentes e frias, rede de assistências, com e sem cada jogadora,
+   eficiência e volume, duplas) só aparecem na conta admin. */
 
 const f1 = v => v == null || !isFinite(v) ? '–' : (Math.abs(v) < .05 ? 0 : v).toFixed(1);
 const s1 = v => v == null || !isFinite(v) ? '–' : (v >= .05 ? '+' : '') + f1(v);
@@ -56,7 +57,7 @@ function teamView(an) {
   if (!nl) return results + periodsCard(an) + evolutionCard(an);
   const admin = !mode.viewer;
   return insightsCard(an) + results + factorsCard(an) + periodsCard(an) + (admin ? flowCard(an) : '')
-    + shotsCard(an.shots, an.nl, 'Lançamento da equipa') + (admin ? teamZonesCard(an) : '') + lineupsCard(an) + evolutionCard(an);
+    + shotsCard(an.shots, an.nl, 'Lançamento da equipa') + (admin ? teamZonesCard(an) : '') + lineupsCard(an) + (admin ? assistCard(an) : '') + evolutionCard(an);
 }
 
 const FACTORS = [
@@ -127,17 +128,15 @@ function periodsCard(an) {
 const nums = l => l.on.map(i => P[i] ? P[i].num : '?').join('-');
 
 function lineupsCard(an) {
+  // só os 5 quintetos que jogaram mais posses juntos; os outros juntam-se numa linha
   const played = an.lineups.filter(l => l.for || l.against || l.poss > 0);
-  let lu = played.filter(l => l.poss >= 5);
-  const few = !lu.length;
-  if (few) lu = played;
-  lu.sort((a, b) => (b.for - b.against) - (a.for - a.against) || b.poss - a.poss);
+  const lu = played.slice().sort((a, b) => b.poss - a.poss || (b.for - b.against) - (a.for - a.against)).slice(0, 5);
   const rest = played.filter(l => !lu.includes(l));
   const sumOf = (list, k) => list.reduce((s, l) => s + l[k], 0);
   const F = an.all, tot = `<tr class="tot"><td>Total · ${played.length} ${played.length === 1 ? 'quinteto' : 'quintetos'}</td><td></td><td>${Math.round(F.poss)}</td><td>${F.t.pts}</td><td>${F.against}</td><td class="${pmCls(F.t.pts - F.against)}">${sgn(F.t.pts - F.against)}</td><td>${F.poss >= 1 ? s1(100 * (F.t.pts - F.against) / F.poss) : '–'}</td></tr>`;
   const others = rest.length ? (() => {
     const f = sumOf(rest, 'for'), a = sumOf(rest, 'against'), p = sumOf(rest, 'poss');
-    return `<tr class="dim"><td>Outros ${rest.length} ${rest.length === 1 ? 'quinteto' : 'quintetos'} <span class="hint">(menos de 5 posses cada)</span></td><td></td><td>${Math.max(0, Math.round(p))}</td><td>${f}</td><td>${a}</td><td>${sgn(f - a)}</td><td>${p >= 1 ? s1(100 * (f - a) / p) : '–'}</td></tr>`;
+    return `<tr class="dim"><td>Outros ${rest.length} ${rest.length === 1 ? 'quinteto' : 'quintetos'}</td><td></td><td>${Math.max(0, Math.round(p))}</td><td>${f}</td><td>${a}</td><td>${sgn(f - a)}</td><td>${p >= 1 ? s1(100 * (f - a) / p) : '–'}</td></tr>`;
   })() : '';
   const rows = lu.map(l => {
     const d = l.for - l.against;
@@ -146,7 +145,7 @@ function lineupsCard(an) {
   return `<div class="card"><h2>Quintetos da época</h2><div class="tablewrap"><table>
     <thead><tr><th>Quinteto</th><th>Jogos</th><th>Posses</th><th>Marcados</th><th>Sofridos</th><th>+/−</th><th>Saldo / 100 posses</th></tr></thead>
     <tbody>${rows ? rows + others + tot : '<tr><td colspan="7">Sem dados ainda.</td></tr>'}</tbody></table></div>
-    <p class="legend">Soma de todos os jogos com registo ao vivo.${few ? '' : ' Aparecem à parte os quintetos com pelo menos 5 posses juntas; os outros juntam-se numa linha.'} Os marcados e sofridos de todos os quintetos somam os pontos da época. Com poucas posses, o saldo por 100 posses muda muito de jogo para jogo.</p></div>`;
+    <p class="legend">Soma de todos os jogos com registo ao vivo. Aparecem os 5 quintetos que jogaram mais posses juntos, do que jogou mais para o que jogou menos; os outros juntam-se numa linha. Os marcados e sofridos de todos os quintetos somam os pontos da época. Com poucas posses, o saldo por 100 posses muda muito de jogo para jogo.</p></div>`;
 }
 
 function evolutionCard(an) {
@@ -187,7 +186,7 @@ function flowCard(an) {
 
 /* ---------- Zonas quentes e frias (conta admin) ---------- */
 
-const swatches = min => `<div class="zlegend"><span>Mais fria</span><span class="zsw">${ZCOLORS.map(c => `<i style="background:${c}"></i>`).join('')}</span><span>Mais quente</span></div>`;
+const swatches = (lo = 'Mais fria', hi = 'Mais quente') => `<div class="zlegend"><span>${lo}</span><span class="zsw">${ZCOLORS.map(c => `<i style="background:${c}"></i>`).join('')}</span><span>${hi}</span></div>`;
 
 function zonesCard(id, shots, { ref, refName, min, compare }) {
   if (!shots.length) return '';
@@ -200,7 +199,7 @@ function zonesCard(id, shots, { ref, refName, min, compare }) {
   if (cold.length) sum.push(`<li class="zcold">Mais fria: ${fmt(cold[0])}.</li>`);
   if (!hot.length && !cold.length) sum.push(`<li>Nenhuma zona se afasta da referência mais de 0,05 pts por lançamento.</li>`);
   return `<div class="card"><h2>Zonas quentes e frias</h2><div class="shotlayout">${html}
-    <div>${swatches(min)}<ul class="insights" style="margin:10px 0 0">${sum.join('')}</ul>
+    <div>${swatches()}<ul class="insights" style="margin:10px 0 0">${sum.join('')}</ul>
       <p class="legend">Cada zona tem a percentagem e os lançamentos (marcados/tentados). A cor compara os pontos por lançamento na zona com ${compare}: cinzento é quase igual (menos de 0,05 de diferença); cada tom a mais de laranja ou azul é uma diferença maior (0,05, 0,15 e 0,30 ou mais). Zonas com menos de ${min} lançamentos ficam escuras, sem comparação. Toca numa zona para ver os números.</p></div></div></div>`;
 }
 
@@ -233,6 +232,73 @@ function onOffCard(an) {
   return `<div class="card"><h2>Com e sem cada jogadora em campo</h2>${diffBars('onoff', rows)}
     <p class="legend">Cada barra é a diferença entre o saldo da equipa por 100 posses com a jogadora em campo e com ela no banco: para a direita, a equipa é melhor com ela; para a esquerda, sem ela. Toca numa barra para ver os dois saldos.
       Só os jogos com registo ao vivo, e só quem tem pelo menos ${MIN} posses em campo e ${MIN} no banco${out.length ? ` (ficam de fora: ${out.map(r => '#' + P[r.id].num).join(', ')})` : ''}. Com poucos jogos, uma diferença grande pode ser acaso: vê também as posses.</p></div>`;
+}
+
+/* ---------- Eficiência e volume (conta admin) ---------- */
+
+function effCard(an) {
+  const MIN = 10;
+  const all = an.players.filter(r => P[r.id] && r.nl && r.lv.fga + r.lv.fta > 0);
+  const ok = all.filter(r => r.lv.fga >= MIN && r.usage != null);
+  if (!ok.length || an.all.ts == null) return '';
+  const out = all.filter(r => !ok.includes(r)).sort((a, b) => P[a.id].num - P[b.id].num);
+  const pts = ok.map(r => {
+    const p = P[r.id], l = r.lv, ts = l.pts / (2 * (l.fga + .44 * l.fta));
+    return { x: r.usage, y: ts, label: String(p.num), tip: { head: `#${p.num} ${p.name}`, rows: [
+      { b: pc(ts), t: 'TS% (eficiência real)' },
+      { b: pc(r.usage), t: 'uso: posses que acabam nela em campo' },
+      { b: f1(l.fga / r.nl), t: `lançamentos de campo por jogo (${games(r.nl)})` },
+      { b: f1(l.pts / r.nl), t: 'pontos por jogo' }
+    ] } };
+  });
+  return `<div class="card"><h2>Eficiência e volume</h2>${scatterChart('eff', pts, { xRef: .2, yRef: an.all.ts })}
+    <p class="legend">Cada ponto é uma jogadora (o número da camisola). Para a direita, mais posses da equipa acabam nela enquanto está em campo (lançamento, lance livre ou perda); para cima, marca mais pontos por lançamento (TS%, conta triplos e lances livres).
+      As linhas tracejadas são as médias: uso de 20% (uma em cada cinco em campo) e o TS% da equipa (${pc(an.all.ts)}). Em cima à esquerda, quem pode lançar mais; em baixo à direita, quem deve escolher melhor os lançamentos. Toca num ponto para ver os números.
+      Só os jogos com registo ao vivo, e só quem tem pelo menos ${MIN} lançamentos de campo${out.length ? ` (ficam de fora: ${out.map(r => '#' + P[r.id].num).join(', ')})` : ''}.</p></div>`;
+}
+
+/* ---------- Duplas (conta admin) ---------- */
+
+function pairsCard(an) {
+  const MIN = 15, F = an.all;
+  if (!F.poss || F.poss < 1) return '';
+  const ref = 100 * (F.t.pts - F.against) / F.poss;
+  const ids = an.players.filter(r => P[r.id] && r.on.poss >= MIN).map(r => r.id).sort((a, b) => P[a].num - P[b].num);
+  if (ids.length < 2) return '';
+  const list = Object.values(an.pairs).filter(r => r.poss >= MIN && ids.includes(r.a) && ids.includes(r.b))
+    .map(r => ({ ...r, net: 100 * (r.for - r.against) / r.poss })).sort((a, b) => b.net - a.net);
+  const tag = r => { const [x, y] = [P[r.a], P[r.b]].sort((p, q) => p.num - q.num); return `#${x.num} ${esc(surname(x))} e #${y.num} ${esc(surname(y))} (${s1(r.net)} em ~${Math.round(r.poss)} posses)`; };
+  const k = Math.min(3, Math.floor(list.length / 2));
+  const sum = k ? `<ul class="insights" style="margin:10px 0 0">
+      <li class="zhot">${k === 1 ? 'Melhor dupla' : 'Melhores duplas'}: ${list.slice(0, k).map(tag).join('; ')}.</li>
+      <li class="zcold">${k === 1 ? 'Pior dupla' : 'Piores duplas'}: ${list.slice(-k).reverse().map(tag).join('; ')}.</li></ul>` : '';
+  return `<div class="card"><h2>Duplas</h2><div class="shotlayout">${pairMatrix('pairs', ids, an.pairs, { ref, min: MIN })}
+    <div>${swatches('Pior', 'Melhor')}${sum}
+    <p class="legend">Cada quadrado é um par de jogadoras (os números da linha e da coluna) com o saldo da equipa por 100 posses quando as duas estão em campo ao mesmo tempo.
+      A cor compara com a média da equipa (${s1(ref)} por 100 posses): laranja melhor, azul pior, cinzento quase igual. Quadrados escuros: menos de ${MIN} posses juntas, sem comparação.
+      Quadrados vazios: nunca jogaram juntas. Toca num quadrado para ver os números. Com poucas posses, o saldo muda muito de jogo para jogo.</p></div></div></div>`;
+}
+
+/* ---------- Rede de assistências (conta admin) ---------- */
+
+function assistCard(an) {
+  const { links, made, assisted } = an.assists;
+  const ok = links.filter(l => P[l.from] && P[l.to]);
+  if (!ok.length) return '';
+  const tag = id => `#${P[id].num} ${esc(short(P[id]))}`;
+  const by = key => { const m = {}; ok.forEach(l => { m[l[key]] = (m[l[key]] || 0) + l.n; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+  const top = by('from')[0], recv = by('to')[0], best = ok.slice().sort((a, b) => b.n - a.n)[0];
+  const mates = new Set(ok.filter(l => l.from === top[0]).map(l => l.to)).size;
+  return `<div class="card"><h2>Rede de assistências</h2>
+    <div class="tiles" style="margin-bottom:12px">
+      <div class="tile"><div class="v">${pct(assisted, made)}</div><div class="k">Cestos de campo com assistência (${assisted} de ${made})</div></div>
+      <div class="tile"><div class="v">#${P[top[0]].num}</div><div class="k">Mais assistências: ${esc(short(P[top[0]]))} (${top[1]}, para ${mates} ${mates === 1 ? 'colega' : 'colegas'})</div></div>
+      <div class="tile"><div class="v">#${P[recv[0]].num}</div><div class="k">Mais cestos assistidos: ${esc(short(P[recv[0]]))} (${recv[1]})</div></div>
+      <div class="tile"><div class="v">${P[best.from].num} → ${P[best.to].num}</div><div class="k">Ligação mais forte: ${best.n} assistências, ${best.pts} pontos</div></div>
+    </div>
+    ${assistNet('anet', ok)}
+    <p class="legend">À esquerda quem faz a assistência, à direita quem marca; quanto mais grossa a linha, mais vezes aconteceu. Entre parênteses, o total de cada uma.
+      Passa por cima ou toca numa jogadora ou numa linha para ver só essas ligações. Só os jogos com registo ao vivo.</p></div>`;
 }
 
 /* ---------- Jogadoras ---------- */
@@ -268,14 +334,15 @@ function playersTable(an) {
     <td><span class="nn">${x.num}</span>${esc(x.p.name)}</td><td>${x.n}</td>${hasBox ? `<td>${x.nl}</td>` : ''}<td>${f1(x.pts)}</td><td>${pc(x.efg)}</td><td>${pc(x.ts)}</td>
     <td>${f1(x.reb)}</td><td>${f1(x.ast)}</td><td>${f1(x.tov)}</td><td>${astTovTxt(x)}</td><td class="${cls(x.pm)}">${s1(x.pm)}</td>
     <td>${pc(x.usage)}</td><td class="${cls(x.onNet)}">${s1(x.onNet)}</td><td class="${cls(x.offNet)}">${s1(x.offNet)}</td><td class="${cls(x.diff)}">${s1(x.diff)}</td></tr>`).join('');
-  return (mode.viewer ? '' : onOffCard(an)) + `<div class="card"><div class="rowline"><h2>Jogadoras · ${esc(A.team)}</h2><span class="hint">médias por jogo · toca no título de uma coluna para ordenar</span></div>
+  return `<div class="card"><div class="rowline"><h2>Jogadoras · ${esc(A.team)}</h2><span class="hint">médias por jogo · toca no título de uma coluna para ordenar</span></div>
     <div class="tablewrap"><table class="anatable">
       <thead><tr>${cols.map(([k, h]) => `<th data-n="sort" data-v="${k}" class="sort ${key === k ? 'on' : ''}">${h}</th>`).join('')}</tr></thead>
       <tbody>${body || `<tr><td colspan="${cols.length}">Sem dados ainda.</td></tr>`}</tbody></table></div>
     <p class="legend">J jogos${hasBox ? ' · J reg. jogos com registo ao vivo' : ''} · PTS e +/− contam todos os jogos; eFG%, TS%, RT ressaltos, AST assistências, PB perdas de bola e AST/PB só os jogos com registo ao vivo ·
       <b>Uso</b>: parte das posses da equipa que acabam nela (lançamento, lance livre ou perda) enquanto está em campo ·
       <b>Em campo</b> e <b>Fora</b>: saldo da equipa por 100 posses com ela em campo e sem ela · <b>Dif.</b> a diferença entre os dois.
-      Toca numa jogadora para ver a análise dela nesta equipa.</p></div>`;
+      Toca numa jogadora para ver a análise dela nesta equipa.</p></div>`
+    + (mode.viewer ? '' : onOffCard(an) + effCard(an) + pairsCard(an));
 }
 
 function playerView(an, r) {
