@@ -1,27 +1,31 @@
-import { db, activeR, app, mode } from '../state.js';
-import { esc, toast } from '../util.js';
+import { app, mode } from '../state.js';
+import { toast } from '../util.js';
 import * as sync from '../sync.js';
 
 /* Pop-up da conta das jogadoras: a conta é de toda a equipa, por isso a app pergunta quem a está a usar.
-   Aparece a quem entra e não sai da frente até se escolher um nome (ou sair da conta). O nome fica guardado
-   no dispositivo até terminar a sessão; para trocar de pessoa: Atletas → Conta e dados. */
+   Aparece a quem entra e não sai da frente até se escrever o primeiro e o último nome (ou sair da conta).
+   O nome fica guardado no dispositivo até terminar a sessão; para trocar de pessoa: Atletas → Conta e dados. */
 
 let dlg = null, changing = false;
 const isOpen = () => !!dlg && dlg.open;
+
+/* "maria  DA silva" → "Maria da Silva", para a mesma pessoa aparecer sempre escrita da mesma maneira. */
+const tidy = s => s.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt')
+  .replace(/\p{L}+/gu, w => /^(de|da|do|das|dos|e)$/.test(w) ? w : w[0].toLocaleUpperCase('pt') + w.slice(1));
+const FIELDS = [['whoFirst', 'Primeiro nome', 'given-name', 'next'], ['whoLast', 'Último nome', 'family-name', 'go']];
 
 function build() {
   dlg = document.createElement('dialog');
   dlg.className = 'whodlg';
   dlg.setAttribute('aria-labelledby', 'whoTitle');
   document.body.appendChild(dlg);
-  // Esc (ou o botão de voltar, no Android) só fecha quando já há um nome escolhido
+  // Esc (ou o botão de voltar, no Android) só fecha quando já há um nome
   dlg.addEventListener('cancel', e => { if (!changing) e.preventDefault(); });
   // há browsers que fecham na mesma à segunda vez que se carrega em Esc: volta a perguntar
   dlg.addEventListener('close', () => { changing = false; setTimeout(refresh, 0); });
   dlg.addEventListener('click', async e => {
     const b = e.target.closest('[data-w]'); if (!b) return;
-    if (b.dataset.w === 'pick') choose(b.dataset.v);
-    else if (b.dataset.w === 'cancel') dlg.close();
+    if (b.dataset.w === 'cancel') dlg.close();
     else if (b.dataset.w === 'logout') {
       b.disabled = true;
       await sync.logout();
@@ -31,37 +35,36 @@ function build() {
   });
   dlg.addEventListener('submit', e => {
     e.preventDefault();
-    const name = dlg.querySelector('#whoName').value.trim().replace(/\s+/g, ' ');
-    if (name.length < 2) { dlg.querySelector('#whoErr').hidden = false; dlg.querySelector('#whoName').focus(); return; }
-    choose(name);
+    const inputs = FIELDS.map(([id]) => dlg.querySelector('#' + id)), vals = inputs.map(i => tidy(i.value));
+    // pelo menos duas letras em cada um
+    const bad = vals.findIndex(v => (v.match(/\p{L}/gu) || []).length < 2);
+    if (bad >= 0) {
+      const err = dlg.querySelector('#whoErr');
+      err.textContent = bad ? 'Falta o último nome.' : 'Falta o primeiro nome.'; err.hidden = false;
+      inputs[bad].focus();
+      return;
+    }
+    sync.setWho(vals.join(' '));
+    dlg.close();
+    toast(`Olá, ${vals[0]}!`);
+    app.render();
   });
-}
-
-function choose(name) {
-  sync.setWho(name);
-  dlg.close();
-  toast(`Olá, ${name.split(' ')[0]}!`);
-  app.render();
 }
 
 function open() {
   if (!dlg) build();
-  const now = sync.whoName();
-  const list = activeR().slice().sort((a, b) => a.name.localeCompare(b.name, 'pt'));
   dlg.innerHTML = `<div class="whobox">
     <h2 id="whoTitle">Quem está a usar a app?</h2>
-    <p>${list.length ? 'Toca no teu nome.' : 'Escreve o teu nome.'} Quem gere a app fica a saber que entraste e quando.</p>
-    ${list.length ? `<div class="wholist">${list.map(p => `<button type="button" data-w="pick" data-v="${esc(p.name)}" aria-pressed="${p.name === now}"><b>${esc(p.num)}</b><span>${esc(p.name)}</span></button>`).join('')}</div>` : ''}
-    <form class="whoother" novalidate>
-      <label class="field"><span class="label">${list.length ? 'Não estás na lista? Escreve o teu nome' : 'Nome'}</span><input id="whoName" type="text" maxlength="60" autocomplete="name" autocapitalize="words" spellcheck="false" enterkeyhint="go"></label>
+    <p>Escreve o teu primeiro e último nome. Quem gere a app fica a saber que entraste e quando.</p>
+    <form class="whoform" novalidate>
+      ${FIELDS.map(([id, label, auto, key]) => `<label class="field"><span class="label">${label}</span><input id="${id}" type="text" maxlength="28" autocomplete="${auto}" autocapitalize="words" spellcheck="false" enterkeyhint="${key}"></label>`).join('')}
+      <p class="hint neg" id="whoErr" role="alert" hidden></p>
       <button class="btn-sm go" type="submit">Continuar</button>
-      <p class="hint neg" id="whoErr" role="alert" hidden>Escreve o teu nome.</p>
     </form>
     <button type="button" class="btn-ghost" data-w="${changing ? 'cancel' : 'logout'}">${changing ? 'Cancelar' : 'Sair da conta'}</button>
   </div>`;
   dlg.showModal();
-  // sem teclado a saltar logo no telemóvel: o foco fica no título, não no primeiro nome nem na caixa de texto
-  const t = dlg.querySelector('#whoTitle'); t.tabIndex = -1; t.focus();
+  dlg.querySelector('#whoFirst').focus();
 }
 
 /* Trocar de pessoa, a partir de Atletas → Conta e dados. */
@@ -70,8 +73,7 @@ export function change() { if (mode.viewer && !isOpen()) { changing = true; open
 /* Chamado sempre que a app desenha ou a sincronização muda: pergunta se faz falta, fecha se já não faz. */
 export function refresh() {
   const inside = mode.viewer && sync.status.ready && sync.signedIn();
-  // espera pela primeira sincronização, que traz os nomes do plantel
-  const ask = inside && db.meta.started && !sync.whoName();
+  const ask = inside && !sync.whoName();
   if (ask && !isOpen()) open();
   else if (isOpen() && !ask && !(changing && inside)) dlg.close();
 }

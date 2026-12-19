@@ -305,7 +305,7 @@ function accessView() {
   if (AC.list === null && !AC.loading) loadAccesses();
   const reload = `<button class="btn-sm" data-a="acreload" ${AC.loading ? 'disabled' : ''}>Atualizar</button>`;
   const head = `<div class="rowline"><h2>Quem tem usado a app</h2>${reload}</div>
-    <p>Quem entra com a conta das jogadoras diz o nome, e cada visita fica aqui. O nome é o que a pessoa escolheu: não há como confirmar que é mesmo ela. As visitas da tua conta não contam.</p>`;
+    <p>Quem entra com a conta das jogadoras diz o nome, e cada visita fica aqui. O nome é o que a pessoa escreveu: não há como confirmar que é mesmo ela. As visitas da tua conta não contam.</p>`;
   const wrap = body => `<div class="card datacard accesses">${head}${body}</div>`;
   if (AC.error) return wrap(`<p class="hint">${esc(AC.error)}</p>`);
   if (AC.list === null) return wrap('<p class="hint">A carregar…</p>');
@@ -313,12 +313,12 @@ function accessView() {
 
   const L = AC.list.map(x => Object.assign({ day: iso(new Date(x.at)) }, x));
   const weekAgo = new Date(); weekAgo.setDate(weekAgo.getDate() - 6);
-  const people = rows => new Set(rows.map(x => x.name)).size, pl = (n, w) => n === 1 ? w : w + 's';
+  // "Inês Costa" e "ines costa" são a mesma pessoa
+  const keyOf = x => x.name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const people = rows => new Set(rows.map(keyOf)).size, pl = (n, w) => n === 1 ? w : w + 's';
   const week = L.filter(x => x.day >= iso(weekAgo)), now = L.filter(x => x.day === today());
   const tile = (v, k) => `<div class="tile"><div class="v">${v}</div><div class="k">${k}</div></div>`;
   const tiles = `<div class="tiles">${tile(people(now), pl(people(now), 'pessoa') + ' hoje')}${tile(people(week), pl(people(week), 'pessoa') + ' nos últimos 7 dias')}${tile(week.length, pl(week.length, 'visita') + ' nos últimos 7 dias')}</div>`;
-  const roster = new Set(db.roster.map(p => p.name));
-  const name = n => `<b>${esc(n)}</b>${roster.has(n) ? '' : ' <span class="pill">Fora do plantel</span>'}`;
   const device = x => [x.device, x.installed ? 'app instalada' : 'no browser'].filter(Boolean).join(' · ');
   const seg = `<div class="fbar" style="margin:14px 0 0"><div class="seg">${[['log', 'Registo'], ['people', 'Por pessoa']].map(([k, v]) => `<button data-a="acby" data-v="${k}" aria-pressed="${AC.by === k}">${v}</button>`).join('')}</div></div>`;
 
@@ -326,15 +326,15 @@ function accessView() {
   if (AC.by === 'people') {
     // a lista vem das mais recentes para as mais antigas: a primeira de cada pessoa é a última visita
     const by = new Map();
-    L.forEach(x => { const r = by.get(x.name); if (r) { r.n++; r.installed = r.installed || x.installed; } else by.set(x.name, { last: x, n: 1, installed: x.installed }); });
-    body = `<div class="aclog" style="margin-top:8px">${[...by].map(([n, r]) =>
-      `<div class="acrow per"><span>${name(n)}</span><span class="dev">${r.n} ${pl(r.n, 'visita')} · última: ${dayName(r.last.day).toLowerCase()}, ${hm(r.last.at)} · ${r.installed ? 'app instalada' : 'no browser'}</span></div>`).join('')}</div>`;
+    L.forEach(x => { const k = keyOf(x), r = by.get(k); if (r) { r.n++; r.installed = r.installed || x.installed; } else by.set(k, { last: x, n: 1, installed: x.installed }); });
+    body = `<div class="aclog" style="margin-top:8px">${[...by.values()].map(r =>
+      `<div class="acrow per"><b>${esc(r.last.name)}</b><span class="dev">${r.n} ${pl(r.n, 'visita')} · última: ${dayName(r.last.day).toLowerCase()}, ${hm(r.last.at)} · ${r.installed ? 'app instalada' : 'no browser'}</span></div>`).join('')}</div>`;
   } else {
     let day = null;
     body = `<div class="aclog">${L.slice(0, AC.max).map(x => {
       const h = x.day !== day ? `<div class="label acday">${dayName(x.day)} · ${L.filter(y => y.day === x.day).length}</div>` : '';
       day = x.day;
-      return `${h}<div class="acrow"><time datetime="${esc(x.at)}">${hm(x.at)}</time><span>${name(x.name)}</span><span class="dev">${device(x)}</span></div>`;
+      return `${h}<div class="acrow"><time datetime="${esc(x.at)}">${hm(x.at)}</time><b>${esc(x.name)}</b><span class="dev">${device(x)}</span></div>`;
     }).join('')}</div>${L.length > AC.max ? '<button class="btn-sm" data-a="acmore" style="margin-top:10px">Mostrar mais</button>' : ''}`;
   }
   return wrap(`${tiles}${seg}${body}

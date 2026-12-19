@@ -66,7 +66,7 @@ No mesmo cartão podes **mudar a palavra-passe** (quem tinha a antiga sai em men
 
 ### Quem tem usado a app
 
-Quem entra com a conta das jogadoras tem de dizer quem é: escolhe o nome no plantel ou escreve-o. O nome fica guardado no dispositivo até terminar a sessão (para trocar: **Atletas → Conta e dados**). Na conta admin, **Atletas → Acessos** mostra o registo das visitas: nome, dia e hora, tipo de aparelho e se a app está instalada ou aberta no browser. Dá para ver visita a visita ou por pessoa, e para apagar o registo. O nome é o que a pessoa escolheu: não há como confirmar que é mesmo ela.
+Quem entra com a conta das jogadoras tem de escrever o primeiro e o último nome. O nome fica guardado no dispositivo até terminar a sessão (para trocar: **Atletas → Conta e dados**). Na conta admin, **Atletas → Acessos** mostra o registo das visitas: nome, dia e hora, tipo de aparelho e se a app está instalada ou aberta no browser. Dá para ver visita a visita ou por pessoa, e para apagar o registo. O nome é o que a pessoa escreveu: não há como confirmar que é mesmo ela.
 
 Para ligar o registo (uma vez), corre o ficheiro `supabase/acessos.sql` no **SQL Editor** do Supabase, depois do `consulta.sql`. A conta das jogadoras só acrescenta visitas: não consegue ler nem apagar o registo.
 
