@@ -1,8 +1,9 @@
 import { db, P, UI, app, save, refreshP, activeR, replaceAll, flush, TEAMS, teamsOf, sharedTeam, mode } from '../state.js';
-import { $, esc, uid, toast, fmtDate, ageOf, pc, sgn, pmCls, today, confirmTap, isConfirming, shareFile } from '../util.js';
+import { $, esc, uid, toast, fmtDate, ageOf, pc, sgn, pmCls, iso, today, confirmTap, isConfirming, shareFile } from '../util.js';
 import { stats, isBox, efg, playedIn, blank } from '../stats.js';
 import { C_US, lineChart, bindCharts, shotsCard } from './charts.js';
 import * as sync from '../sync.js';
+import * as who from './who.js';
 import { preloadReport, reportModule } from '../pdf.js';
 
 const POSITIONS = ['Base', 'Base/Extremo', 'Extremo', 'Extremo/Poste', 'Poste'];
@@ -16,8 +17,11 @@ const factsOf = p => [p.pos, ageTxt(p)].filter(Boolean).join(' · ');
 export function render() {
   const A = UI.atl;
   const subs = [['plantel', 'Plantel e fichas'], ['dados', 'Conta e dados']];
+  // o registo de quem usa a conta das jogadoras é só para a conta admin
+  if (seesAccesses()) subs.push(['acessos', 'Acessos']);
+  else if (A.sub === 'acessos') A.sub = 'plantel';
   const seg = `<div class="rowline" style="margin:0"><div class="seg big-seg">${subs.map(([k, v]) => `<button data-a="sub" data-v="${k}" aria-pressed="${A.sub === k}">${v}</button>`).join('')}</div></div>`;
-  $('v-atl').innerHTML = seg + (A.sub === 'plantel' ? plantelView() : dadosView());
+  $('v-atl').innerHTML = seg + (A.sub === 'plantel' ? plantelView() : A.sub === 'acessos' ? accessView() : dadosView());
   // da primeira vez a coluna ainda não existia: se o gráfico ficou com outra largura, desenha outra vez
   const svg = $('v-atl').querySelector('.chart svg');
   if (svg && !A.redrawn) {
@@ -243,6 +247,7 @@ function syncCard() {
     const vline = { ok: 'Tudo atualizado.', syncing: 'A atualizar…', offline: 'Sem internet: estás a ver a última cópia que veio da nuvem.', error: 'Houve um erro na última tentativa. A app volta a tentar sozinha.' }[s.state] || '';
     return `<div class="card datacard"><h2>Conta de consulta</h2>
       <p>Sessão iniciada como <b>${esc(s.email)}</b>. Esta conta é só de consulta: vês os jogos, a Análise, as fichas e os relatórios, mas não alteras nada. ${vline}</p>
+      ${sync.whoName() ? `<p>Estás a usar a app como <b style="color:var(--ink)">${esc(sync.whoName())}</b>. <button class="btn-ghost" data-a="who">Não és tu? Trocar</button></p>` : ''}
       <p class="hint">Última atualização: ${when}${s.state === 'error' && s.message ? ` · ${esc(s.message)}` : ''}. Ao terminar a sessão, a cópia dos dados sai deste dispositivo.</p>
       ${buttons}</div>`;
   }
@@ -283,6 +288,60 @@ function viewersCard() {
   return wrap(rows + (VW.list.length ? '<p class="hint">Ao mudar a palavra-passe, quem tinha a antiga sai em menos de uma hora e tem de entrar com a nova. Ao desligar, deixa logo de ver os dados.</p>' : '') + form);
 }
 
+/* Acessos: quem tem usado a conta das jogadoras. Cada pessoa diz o nome ao entrar (pop-up em who.js). */
+const AC = { list: null, loading: false, error: null, email: null, by: 'log', max: 60 };
+const seesAccesses = () => sync.configured && !mode.viewer && sync.status.state !== 'signedout';
+function loadAccesses() {
+  AC.loading = true;
+  return sync.listAccesses().then(({ data, error }) => { Object.assign(AC, { loading: false, list: data || [], error: error || null }); app.render(); });
+}
+const hm = at => new Date(at).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+function dayName(d) {
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  return d === today() ? 'Hoje' : d === iso(y) ? 'Ontem' : fmtDate(d) + (d.slice(0, 4) === today().slice(0, 4) ? '' : ' ' + d.slice(0, 4));
+}
+function accessView() {
+  if (AC.email !== sync.status.email) Object.assign(AC, { list: null, error: null, max: 60, email: sync.status.email });
+  if (AC.list === null && !AC.loading) loadAccesses();
+  const reload = `<button class="btn-sm" data-a="acreload" ${AC.loading ? 'disabled' : ''}>Atualizar</button>`;
+  const head = `<div class="rowline"><h2>Quem tem usado a app</h2>${reload}</div>
+    <p>Quem entra com a conta das jogadoras diz o nome, e cada visita fica aqui. O nome é o que a pessoa escolheu: não há como confirmar que é mesmo ela. As visitas da tua conta não contam.</p>`;
+  const wrap = body => `<div class="card datacard accesses">${head}${body}</div>`;
+  if (AC.error) return wrap(`<p class="hint">${esc(AC.error)}</p>`);
+  if (AC.list === null) return wrap('<p class="hint">A carregar…</p>');
+  if (!AC.list.length) return wrap('<p class="hint">Ainda não há visitas. Aparecem aqui quando alguém entrar com a conta das jogadoras e disser o nome.</p>');
+
+  const L = AC.list.map(x => Object.assign({ day: iso(new Date(x.at)) }, x));
+  const weekAgo = new Date(); weekAgo.setDate(weekAgo.getDate() - 6);
+  const people = rows => new Set(rows.map(x => x.name)).size, pl = (n, w) => n === 1 ? w : w + 's';
+  const week = L.filter(x => x.day >= iso(weekAgo)), now = L.filter(x => x.day === today());
+  const tile = (v, k) => `<div class="tile"><div class="v">${v}</div><div class="k">${k}</div></div>`;
+  const tiles = `<div class="tiles">${tile(people(now), pl(people(now), 'pessoa') + ' hoje')}${tile(people(week), pl(people(week), 'pessoa') + ' nos últimos 7 dias')}${tile(week.length, pl(week.length, 'visita') + ' nos últimos 7 dias')}</div>`;
+  const roster = new Set(db.roster.map(p => p.name));
+  const name = n => `<b>${esc(n)}</b>${roster.has(n) ? '' : ' <span class="pill">Fora do plantel</span>'}`;
+  const device = x => [x.device, x.installed ? 'app instalada' : 'no browser'].filter(Boolean).join(' · ');
+  const seg = `<div class="fbar" style="margin:14px 0 0"><div class="seg">${[['log', 'Registo'], ['people', 'Por pessoa']].map(([k, v]) => `<button data-a="acby" data-v="${k}" aria-pressed="${AC.by === k}">${v}</button>`).join('')}</div></div>`;
+
+  let body;
+  if (AC.by === 'people') {
+    // a lista vem das mais recentes para as mais antigas: a primeira de cada pessoa é a última visita
+    const by = new Map();
+    L.forEach(x => { const r = by.get(x.name); if (r) { r.n++; r.installed = r.installed || x.installed; } else by.set(x.name, { last: x, n: 1, installed: x.installed }); });
+    body = `<div class="aclog" style="margin-top:8px">${[...by].map(([n, r]) =>
+      `<div class="acrow per"><span>${name(n)}</span><span class="dev">${r.n} ${pl(r.n, 'visita')} · última: ${dayName(r.last.day).toLowerCase()}, ${hm(r.last.at)} · ${r.installed ? 'app instalada' : 'no browser'}</span></div>`).join('')}</div>`;
+  } else {
+    let day = null;
+    body = `<div class="aclog">${L.slice(0, AC.max).map(x => {
+      const h = x.day !== day ? `<div class="label acday">${dayName(x.day)} · ${L.filter(y => y.day === x.day).length}</div>` : '';
+      day = x.day;
+      return `${h}<div class="acrow"><time datetime="${esc(x.at)}">${hm(x.at)}</time><span>${name(x.name)}</span><span class="dev">${device(x)}</span></div>`;
+    }).join('')}</div>${L.length > AC.max ? '<button class="btn-sm" data-a="acmore" style="margin-top:10px">Mostrar mais</button>' : ''}`;
+  }
+  return wrap(`${tiles}${seg}${body}
+    <p class="hint" style="margin-top:14px">Uma visita nova conta quando a app esteve parada mais de 30 minutos.${L.length >= 1000 ? ' Aqui estão as 1000 visitas mais recentes.' : ''}</p>
+    <button class="btn-ghost ${isConfirming('acclear') ? 'confirm' : ''}" data-a="acclear">${isConfirming('acclear') ? 'Confirmar: apagar todo o registo?' : 'Apagar registo'}</button>`);
+}
+
 function dadosView() {
   if (mode.viewer) return syncCard();
   const counts = `${db.roster.length} atletas · ${db.games.length} jogos`;
@@ -314,10 +373,10 @@ export function init() {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const A = UI.atl, a = b.dataset.a, v = b.dataset.v;
     // a conta de consulta só navega, tira relatórios e gere a sessão
-    if (mode.viewer && !['sub', 'sel', 'f', 'sort', 'open-game', 'pdf', 'login', 'syncnow', 'logout'].includes(a)) return;
+    if (mode.viewer && !['sub', 'sel', 'f', 'sort', 'open-game', 'pdf', 'login', 'syncnow', 'logout', 'who'].includes(a)) return;
     // escolher equipas na ficha sem redesenhar (para não perder o que já foi escrito)
     if (a === 'team') { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); return; }
-    if (a === 'sub') A.sub = v;
+    if (a === 'sub') { A.sub = v; if (v === 'acessos' && !AC.loading) loadAccesses(); }
     else if (a === 'sel') { if (A.sel !== v) Object.assign(A.f, { team: 'all', range: 'all', shots: 'all' }); A.sel = v; A.editing = null; }
     else if (a === 'f') A.f[b.dataset.k] = v;
     else if (a === 'sort') { if (A.f.sort === v) A.f.dir = -(A.f.dir || -1); else { A.f.sort = v; A.f.dir = COLS.find(c => c.k === v).asc ? 1 : -1; } }
@@ -379,6 +438,15 @@ export function init() {
         toast(viewer ? 'Sessão terminada. Os dados da conta de consulta saíram deste dispositivo.' : 'Sessão terminada. Os dados ficam na nuvem e saíram deste dispositivo.');
         app.render();
       });
+      return;
+    }
+    else if (a === 'who') { who.change(); return; }
+    else if (a === 'acreload') loadAccesses();
+    else if (a === 'acby') AC.by = v;
+    else if (a === 'acmore') AC.max += 100;
+    else if (a === 'acclear') {
+      if (!confirmTap('acclear', app.render)) return;
+      sync.clearAccesses().then(({ error }) => { if (error) { toast(error); return; } toast('Registo apagado'); loadAccesses(); });
       return;
     }
     else if (a === 'vwreload') { loadViewers(); }

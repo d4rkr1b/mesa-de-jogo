@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { get, set, del } from 'idb-keyval';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { db, UI, app, changes, refreshP, save, saveAll, replaceAll, flush, migrate, mode, switchMode } from './state.js';
-import { toast, ageOf } from './util.js';
+import { toast, ageOf, deviceKind, isInstalled } from './util.js';
 
 /*
  * Sincronização por documentos: 'roster' e um 'game:<id>' por jogo.
@@ -15,6 +15,7 @@ import { toast, ageOf } from './util.js';
  * Conta de consulta (ligada a uma conta admin na tabela 'viewers'): só recebe os jogos e o plantel público
  * ('roster:public', sem notas, estado físico nem data de nascimento) e nunca envia nada.
  * As regras do Supabase (supabase/consulta.sql) garantem o mesmo do lado do servidor.
+ * Como é partilhada por muita gente, a app pergunta quem a está a usar e regista a visita (supabase/acessos.sql).
  *
  * Os dados de admin neste dispositivo são de uma conta só (meta.owner): outra conta que entre aqui
  * começa do zero e nunca envia os dados da anterior. Ao terminar a sessão, os dados saem do dispositivo.
@@ -231,9 +232,43 @@ async function pullViewer() {
   S.lastOk = new Date().toISOString();
   await set(SKEY, S);
   setStatus('ok');
+  noteVisit();
   if (changed) {
     const typing = document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
     if (!typing) app.render();
+  }
+}
+
+/* ----- Quem está a usar a conta de consulta -----
+   A conta é de toda a equipa: a app pergunta o nome a quem entra, guarda-o neste dispositivo até terminar a
+   sessão e regista cada visita para a conta admin ver. Uma visita nova é quando a app esteve parada mais de
+   30 minutos. Se o registo falhar, a app continua a funcionar na mesma. */
+const WKEY = 'consulta:quem', VISIT_GAP = 30 * 60e3;
+let who = null;                        // { name, seen: última vez em uso (0 = visita ainda por registar) }
+let noting = false, noLog = false;     // noLog: ainda não se correu o supabase/acessos.sql
+export const whoName = () => (mode.viewer && who ? who.name : null);
+export async function setWho(name) {
+  who = { name, seen: 0 };
+  await set(WKEY, who);
+  noteVisit();
+}
+async function noteVisit() {
+  const w = who, now = Date.now();
+  if (!w || !session || !mode.viewer || noting || document.visibilityState !== 'visible') return;
+  if (now - w.seen < 60e3) return;
+  noting = true;
+  try {
+    if (now - w.seen > VISIT_GAP && !noLog) {
+      const { error } = await client.rpc('log_access', { p_name: w.name, p_device: deviceKind(), p_installed: isInstalled() });
+      if (error) { noLog = MISSING_FN.includes(error.code); return; }   // volta a tentar na sincronização seguinte
+    }
+    // entretanto pode ter saído ou trocado de pessoa
+    if (who === w && !noLog) { w.seen = now; await set(WKEY, w); }
+  } catch (err) {
+    console.warn('Registo da visita', err);
+  } finally {
+    noting = false;
+    if (who && who !== w) noteVisit();
   }
 }
 
@@ -244,6 +279,8 @@ function leaveViewer() {
   role = null;
   if (!mode.viewer) return Promise.resolve();
   return leaving || (leaving = (async () => {
+    who = null;
+    await del(WKEY);
     await switchMode(false);
     Object.assign(UI, { view: 'games', reportPick: null });
     app.render();
@@ -296,21 +333,25 @@ export async function logout() {
 }
 
 /* ----- Conta das jogadoras (só para a conta admin) ----- */
-const MISSING = 'Falta preparar o Supabase: corre o ficheiro supabase/consulta.sql no SQL Editor.';
-const rpcError = e => MISSING_FN.includes(e.code) || MISSING_TABLE.includes(e.code) ? MISSING : e.message;
-async function rpc(name, args) {
+const missing = file => `Falta preparar o Supabase: corre o ficheiro supabase/${file} no SQL Editor.`;
+async function rpc(name, args, file = 'consulta.sql') {
   if (!client || !session) return { error: 'Entra primeiro com a tua conta.' };
   const { data, error } = await client.rpc(name, args);
-  return error ? { error: rpcError(error) } : { data };
+  if (!error) return { data };
+  return { error: MISSING_FN.includes(error.code) || MISSING_TABLE.includes(error.code) ? missing(file) : error.message };
 }
 export const listViewers = () => rpc('my_viewers');
 export const linkViewer = email => rpc('link_viewer', { p_email: email.trim() });
 export const unlinkViewer = id => rpc('unlink_viewer', { p_viewer: id });
 export const setViewerPassword = (id, password) => rpc('set_viewer_password', { p_viewer: id, p_password: password });
+// registo das visitas: [{ name, device, installed, at }], das mais recentes para as mais antigas (até 1000)
+export const listAccesses = () => rpc('my_accesses', {}, 'acessos.sql');
+export const clearAccesses = () => rpc('clear_accesses', {}, 'acessos.sql');
 
 export async function init() {
   if (!client) { setStatus('off'); return; }
   S = Object.assign(S, await get(SKEY));
+  if (mode.viewer) who = await get(WKEY) || null;
   changes.listeners.push(key => { if (key !== 'meta') schedule(); });
   client.auth.onAuthStateChange((event, s) => {
     const was = !!session; session = s;

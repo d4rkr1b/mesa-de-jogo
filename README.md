@@ -64,6 +64,12 @@ Para criar a conta das jogadoras (uma vez):
 
 No mesmo cartão podes **mudar a palavra-passe** (quem tinha a antiga sai em menos de uma hora) ou **desligar** a conta (deixa logo de ver os dados).
 
+### Quem tem usado a app
+
+Quem entra com a conta das jogadoras tem de dizer quem é: escolhe o nome no plantel ou escreve-o. O nome fica guardado no dispositivo até terminar a sessão (para trocar: **Atletas → Conta e dados**). Na conta admin, **Atletas → Acessos** mostra o registo das visitas: nome, dia e hora, tipo de aparelho e se a app está instalada ou aberta no browser. Dá para ver visita a visita ou por pessoa, e para apagar o registo. O nome é o que a pessoa escolheu: não há como confirmar que é mesmo ela.
+
+Para ligar o registo (uma vez), corre o ficheiro `supabase/acessos.sql` no **SQL Editor** do Supabase, depois do `consulta.sql`. A conta das jogadoras só acrescenta visitas: não consegue ler nem apagar o registo.
+
 ## Correr no PC
 
 ```bash
@@ -96,6 +102,6 @@ O `.github/workflows/deploy.yml` publica também no GitHub Pages enquanto existi
 - `src/pdf.js`: carrega o gerador de PDF antes do toque, para a partilha no iPad
 - `src/sample.js`: dados de exemplo
 - `src/sync.js`: sincronização com o Supabase, conta admin e conta de consulta
-- `supabase/schema.sql`, `supabase/consulta.sql`: tabela dos dados e regras de acesso da conta das jogadoras
+- `supabase/schema.sql`, `supabase/consulta.sql`, `supabase/acessos.sql`: tabela dos dados, regras de acesso da conta das jogadoras e registo de quem a usa
 - `src/views/`: `login` (página de entrada), `charts` (gráfico jogo a jogo, fluxo do marcador, barras com e sem, mapa de lançamentos, zonas quentes e frias, duplas, rede de assistências, eficiência e volume e pontos por posse da transição), `games` (época e jogos), `live` (registo), `reports` (ficha, lançamentos, quintetos), `analysis` (análise de equipa e das jogadoras), `athletes` (plantel por equipas, fichas, contas, cópias)
 - `prototipo.html`: o protótipo original, para referência

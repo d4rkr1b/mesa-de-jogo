@@ -38,6 +38,16 @@ export function toast(msg) {
   clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2000);
 }
 
+/* Tipo de aparelho e se a app está instalada (aberta pelo ícone, e não numa página do browser).
+   Um iPad diz que é um Mac: distingue-se pelo ecrã tátil. */
+export function deviceKind() {
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPod|Android.+Mobile|Mobile.+Firefox/.test(ua)) return 'Telemóvel';
+  if (/iPad|Tablet|Android/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'Tablet';
+  return 'Computador';
+}
+export const isInstalled = () => navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+
 /* No iPad abre a folha de partilha (Ficheiros, WhatsApp, Mail); no PC faz download. */
 export function shareFile(blob, name, doneMsg) {
   const file = new File([blob], name, { type: blob.type });

@@ -4,7 +4,8 @@
 --
 -- Uma conta de consulta fica ligada à conta admin (a que tem os dados) e:
 --   - vê os jogos e o plantel público (sem notas, estado físico nem data de nascimento);
---   - não grava nada na nuvem: nem nos dados da conta admin, nem em dados seus;
+--   - não grava nada na nuvem: nem nos dados da conta admin, nem em dados seus
+--     (só deixa o nome de quem a está a usar, se correres também o acessos.sql);
 --   - não muda a palavra-passe nem o email (é partilhada: só a conta admin a muda, na app).
 -- A ligação faz-se na app, com a conta admin: Atletas → Conta e dados → Conta das jogadoras.
 

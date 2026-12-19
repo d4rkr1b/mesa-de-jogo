@@ -15,6 +15,7 @@ import * as games from './views/games.js';
 import * as athletes from './views/athletes.js';
 import * as analysis from './views/analysis.js';
 import * as login from './views/login.js';
+import * as who from './views/who.js';
 import * as sync from './sync.js';
 
 const SYNC_LABEL = { signedout: 'Sem sincronização', syncing: 'A sincronizar…', ok: 'Sincronizado', offline: 'Sem internet', error: 'Erro a sincronizar' };
@@ -84,6 +85,7 @@ function renderGate() {
 }
 
 function render() {
+  who.refresh();
   if (gated()) { renderGate(); return; }
   $('v-login').hidden = true;
   if (!db.meta.started) UI.view = 'games';
@@ -131,6 +133,7 @@ function initShell() {
   sync.onStatus(s => {
     if (screen() !== shown) { shown = screen(); render(); return; }
     if (shown !== 'app') return;
+    who.refresh();
     renderSyncChip(s);
     const typing = document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
     if (UI.view === 'atl' && UI.atl.sub === 'dados' && !typing) athletes.render();
