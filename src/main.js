@@ -4,7 +4,10 @@ import '@fontsource/barlow/600.css';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
+import '@fontsource/barlow-condensed/800-italic.css';
+import '@fontsource/barlow-condensed/900-italic.css';
 import './styles.css';
+import './admin.css';
 
 import { db, UI, app, save, load, game, mode } from './state.js';
 import { $, esc, toast, fmtClock, confirmTap, isConfirming } from './util.js';
@@ -20,10 +23,11 @@ import * as sync from './sync.js';
 
 const SYNC_LABEL = { signedout: 'Sem sincronização', syncing: 'A sincronizar…', ok: 'Sincronizado', offline: 'Sem internet', error: 'Erro a sincronizar' };
 function renderSyncChip(s) {
-  const chip = $('syncChip');
-  chip.hidden = s.state === 'off' || !db.meta.started;
-  chip.className = 'syncchip ' + s.state;
-  chip.innerHTML = `<i></i>${mode.viewer ? 'Só consulta · ' : ''}${SYNC_LABEL[s.state] || ''}`;
+  [$('syncChip'), $('syncChip2')].forEach(chip => {
+    chip.hidden = s.state === 'off' || !db.meta.started;
+    chip.className = 'syncchip ' + s.state;
+    chip.innerHTML = `<i></i><span>${mode.viewer ? 'Só consulta · ' : ''}${SYNC_LABEL[s.state] || ''}</span>`;
+  });
 }
 
 const GAME_VIEWS = ['live', 'box', 'shots', 'lineups'];
@@ -35,6 +39,32 @@ function pips(n) {
   let h = '';
   for (let i = 1; i <= 5; i++) h += `<span class="pip ${i <= n ? 'on' : ''} ${n >= 4 && i <= n ? 'warn' : ''}"></span>`;
   return h;
+}
+
+/* O design novo é só da conta admin: a classe `admin` no body liga o src/admin.css e a barra de cima.
+   O tema, claro ou escuro, fica guardado neste dispositivo. */
+const themeColor = document.querySelector('meta[name="theme-color"]'), THEME = themeColor.content;
+let dark = false;
+try { dark = localStorage.getItem('tema') === 'escuro'; } catch { /* sem armazenamento: fica o claro */ }
+function setAdminLook(on) {
+  document.body.classList.toggle('admin', on);
+  document.body.classList.toggle('escuro', on && dark);
+  const label = `Mudar para o tema ${dark ? 'claro' : 'escuro'}`;
+  $('themeBtn').title = label; $('themeBtn').setAttribute('aria-label', label);
+  themeColor.content = on ? getComputedStyle(document.body).getPropertyValue('--ground').trim() : THEME;
+  $('topbar').hidden = !on || !db.meta.started;
+}
+function renderTopbar(g, st) {
+  const inGame = GAME_VIEWS.includes(UI.view);
+  document.querySelectorAll('#mainNav button').forEach(b => {
+    if (b.dataset.view === UI.view || (inGame && b.dataset.view === 'games')) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  // atalho para voltar ao jogo aberto, a partir de qualquer página
+  const pill = $('openPill'), live = g && g.status !== 'final';
+  pill.hidden = !g || inGame;
+  if (g) { pill.dataset.view = live ? 'live' : 'box'; pill.className = 'openpill' + (live ? ' now' : ''); pill.innerHTML = `<i></i><span>${esc(g.opponent)}</span><b>${st.team.pts}–${st.opp}</b>`; }
+  $('sampleChip2').hidden = !db.meta.sample;
+  $('tabs').hidden = !db.meta.started || !inGame;
 }
 
 function renderHeader(g, st) {
@@ -60,6 +90,8 @@ function renderHeader(g, st) {
   $('sampleChip').hidden = !db.meta.sample;
   renderSyncChip(sync.status);
   $('tabs').hidden = !db.meta.started;
+  setAdminLook(!mode.viewer);
+  if (!mode.viewer) renderTopbar(g, st);
   const gc = $('gameChip');
   if (g && GAME_VIEWS.includes(UI.view)) {
     const fin = g.status === 'final';
@@ -77,6 +109,7 @@ function renderHeader(g, st) {
 /* Sem sessão (com a sincronização configurada): só a página de entrada. */
 const gated = () => !sync.status.ready || !sync.signedIn();
 function renderGate() {
+  setAdminLook(false);
   $('tabs').hidden = true;
   document.querySelector('.board').hidden = true;
   VIEWS.forEach(v => { $('v-' + v).hidden = true; });
@@ -125,7 +158,16 @@ function initShell() {
     g.q = +b.dataset.q; g.clock = g.q > 4 ? 300 : 600; UI.running = false; save('games'); render();
   });
   $('clock').addEventListener('click', () => { if (game() && !mode.viewer) { UI.running = !UI.running; render(); } });
-  $('syncChip').addEventListener('click', () => { UI.view = 'atl'; UI.atl.sub = 'dados'; render(); });
+  [$('syncChip'), $('syncChip2')].forEach(c => c.addEventListener('click', () => { UI.view = 'atl'; UI.atl.sub = 'dados'; render(); }));
+  $('themeBtn').addEventListener('click', () => {
+    dark = !dark;
+    try { localStorage.setItem('tema', dark ? 'escuro' : 'claro'); } catch { /* vale só até fechar a app */ }
+    setAdminLook(true);
+  });
+  $('topbar').addEventListener('click', e => {
+    const t = e.target.closest('[data-view]'); if (!t) return;
+    UI.view = t.dataset.view; UI.pending = null; render(); window.scrollTo(0, 0);
+  });
   // à espera da sessão, página de entrada ou app: quando muda, desenha tudo outra vez
   // (o aviso de "sem sessão" do Supabase pode chegar antes de a app saber que já pode mostrar a página de entrada)
   const screen = () => !sync.status.ready ? 'wait' : gated() ? 'login' : 'app';

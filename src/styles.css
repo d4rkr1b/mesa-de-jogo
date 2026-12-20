@@ -4,6 +4,9 @@
     --accent:#F2A541; --accent-ink:#1A1206;
     --made:#3FBF7F; --miss:#EF5B5B;
     --floor:#172124; --paint:#1C2B2F; --court-line:rgba(236,232,225,.55);
+    --us:#D4882C; --them:#5A93E8; --cmp2:#5A93E8; --zfew:#20252c;
+    --z0:#4f93ea; --z1:#4a77b3; --z2:#445e82; --z3:#3a3f47; --z4:#795c48; --z5:#ae7241; --z6:#e8892c;
+    --h0:var(--z0); --h1:var(--z1); --h2:var(--z2); --h3:var(--z3); --h4:var(--z4); --h5:var(--z5); --h6:var(--z6);
     --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
     --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
     color-scheme:dark;

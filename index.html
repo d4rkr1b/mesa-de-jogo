@@ -28,6 +28,18 @@
 </head>
 <body>
 <div class="app">
+  <nav class="topbar" id="topbar" aria-label="Principal" hidden>
+    <span class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15"/><path d="M1 16h30M16 1v30M5.5 5.5c6 6 6 15 0 21M26.5 5.5c-6 6-6 15 0 21"/></svg>Stats App</span>
+    <span class="mainnav" id="mainNav">
+      <button data-view="games"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM12 5v14M3 9h3v6H3M21 9h-3v6h3"/><circle cx="12" cy="12" r="2.5"/></svg>Jogos</button>
+      <button data-view="ana"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V4M16 20v-6M21 20H3"/></svg>Análise</button>
+      <button data-view="atl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3c0 5 8 5 8 0l3 1v6c0 1 1 2 2 2v9H3v-9c1 0 2-1 2-2V4z"/></svg>Atletas</button>
+    </span>
+    <button class="openpill" id="openPill" data-view="" hidden></button>
+    <span class="chip-sample" id="sampleChip2" hidden>Dados de exemplo</span>
+    <button class="syncchip" id="syncChip2" hidden></button>
+    <button class="themebtn" id="themeBtn"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></button>
+  </nav>
   <header class="board" hidden>
     <div class="team us">
       <span class="score" id="sUs">0</span>

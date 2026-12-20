@@ -5,8 +5,8 @@ import { ZONES, FINE, RA, TAN, BX, BY, courtLines, mark, fineZone, finePts } fro
 
 /* Gráficos e mapa de lançamentos partilhados pela Análise e pela ficha da atleta. */
 
-// cores dos gráficos (validadas para daltonismo sobre o fundo escuro): nós a laranja, o adversário a azul
-export const C_US = '#D4882C', C_THEM = '#5A93E8';
+// cores dos gráficos (validadas para daltonismo sobre o fundo escuro): nós a laranja, o adversário a azul (na conta admin, as de admin.css)
+export const C_US = 'var(--us)', C_THEM = 'var(--them)';
 const games = n => `${n} ${n === 1 ? 'jogo' : 'jogos'}`;
 const tile = (v, k) => `<div class="tile"><div class="v">${v}</div><div class="k">${k}</div></div>`;
 
@@ -258,10 +258,10 @@ export function diffBars(id, rows, { host = 'v-ana', width = null } = {}) {
 
 /* ---------- Zonas quentes e frias ----------
    O campo dividido nas zonas finas, cada uma pintada pela diferença entre os pontos por lançamento lá e a referência
-   (ref: um número igual para todas as zonas, ou uma tabela por zona). Cinzento: perto do mesmo; azul: abaixo; laranja: acima.
+   (ref: um número igual para todas as zonas, ou uma tabela por zona). Cinzento: perto do mesmo; azul: abaixo; laranja (vermelho na conta admin): acima.
    Zonas com menos de min lançamentos ficam escuras e de fora da comparação. */
-export const ZCOLORS = ['#4f93ea', '#4a77b3', '#445e82', '#3a3f47', '#795c48', '#ae7241', '#e8892c'];
-const ZFEW = '#20252c';
+export const ZCOLORS = [0, 1, 2, 3, 4, 5, 6].map(i => `var(--z${i})`), HEAT = ZCOLORS.map(c => c.replace('z', 'h'));
+const ZFEW = 'var(--zfew)';
 const zlevel = d => { const a = Math.abs(d), s = a < .05 ? 0 : a < .15 ? 1 : a < .3 ? 2 : 3; return 3 + Math.sign(d) * s; };
 export function fineTable(shots) {
   const z = {};
@@ -279,7 +279,7 @@ export function zoneMap(id, shots, { ref, refName, min = 5 }) {
     const ok = v.a >= min && r != null;
     return { k, m: v.m, a: v.a, p, r, d: ok ? p - r : null, lv: ok ? zlevel(p - r) : null };
   });
-  const I = k => keys.indexOf(k), fill = k => { const x = info[I(k)]; return x.lv == null ? ZFEW : ZCOLORS[x.lv]; };
+  const I = k => keys.indexOf(k), fill = k => { const x = info[I(k)]; return x.lv == null ? ZFEW : HEAT[x.lv]; };
   const ex = (140 - BY) * TAN;
   const sec = { L: `M${BX} ${BY}L${(BX - ex).toFixed(2)} 140H0V0H${BX}Z`, C: `M${BX} ${BY}L${(BX - ex).toFixed(2)} 140H${(BX + ex).toFixed(2)}Z`, R: `M${BX} ${BY}L${(BX + ex).toFixed(2)} 140H150V0H${BX}Z` };
   // por camadas: o triplo, por cima a média distância (só dentro da linha de 3), o garrafão, perto do cesto e os cantos

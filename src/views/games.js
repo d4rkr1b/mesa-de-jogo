@@ -4,6 +4,7 @@ import { stats, isBox, boxPts, efg, ts } from '../stats.js';
 import { sampleRoster, sampleGames } from '../sample.js';
 import { startEmpty } from './athletes.js';
 import * as sync from '../sync.js';
+import { seasonPage } from './season.js';
 
 const COMPS = TEAMS;
 const scoreOf = g => { const st = stats(g); return { us: st.team.pts, them: st.opp, st }; };
@@ -17,7 +18,7 @@ const blankParts = () => [0, 1, 2, 3].map(() => ({ us: '', them: '' }));
 export function render() {
   if (!db.meta.started) { $('v-games').innerHTML = sync.configured ? loading() : welcome(); return; }
   const G = UI.games;
-  $('v-games').innerHTML = (G.creating ? gameForm() : '') + season() + list();
+  $('v-games').innerHTML = (G.creating ? gameForm() : '') + (mode.viewer ? season() + list() : seasonPage());
   if (G.creating && G.draft.kind === 'boletim') refreshBox();
 }
 
@@ -276,6 +277,7 @@ export function init() {
     }
     else if (a === 'filter') G.filter = v;
     else if (a === 'open') openGame(v);
+    else if (a === 'atleta') { Object.assign(UI.atl, { sub: 'plantel', sel: v, editing: null }); UI.view = 'atl'; }
     else if (a === 'delete') {
       e.stopPropagation();
       if (!confirmTap('delgame:' + v, app.render)) return;
