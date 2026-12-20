@@ -1,4 +1,4 @@
-import { db } from './state.js';
+import { db, P } from './state.js';
 import { stats, isBox, blank, poss } from './stats.js';
 import { zone, ZONES } from './court.js';
 
@@ -275,4 +275,105 @@ export function playerRows(games) {
     r.usage = r.on.plays > 0 ? Math.min(1, plays(r.lv) / r.on.plays) : null;
     return r;
   });
+}
+
+/* ---------- Líderes e recordes ---------- */
+
+/* live: só existe nos jogos com registo ao vivo; os outros contam também nos jogos só com boletim. */
+export const LEAD = [
+  { k: 'pts', t: 'Pontos', ab: 'PTS', of: s => s.pts },
+  { k: 'tpm', t: 'Triplos', ab: '3P', of: s => s.tpm },
+  { k: 'ftm', t: 'Lances livres', ab: 'LL', of: s => s.ftm },
+  { k: 'reb', t: 'Ressaltos', ab: 'RT', of: s => s.orb + s.drb, live: true },
+  { k: 'ast', t: 'Assistências', ab: 'AST', of: s => s.ast, live: true },
+  { k: 'stl', t: 'Roubos', ab: 'RB', of: s => s.stl, live: true }
+];
+
+/* Quem lidera cada categoria na época, por média ('avg') ou no total ('tot'). Nas médias só entra quem jogou pelo menos
+   um terço dos jogos que contam para essa categoria, para um jogo isolado não ficar à frente. */
+export function leaders(an, by = 'avg') {
+  const num = x => P[x.id] ? P[x.id].num : 99;
+  return LEAD.map(c => {
+    const min = by === 'avg' ? Math.ceil((c.live ? an.nl : an.n) / 3) : 1;
+    const rows = an.players.map(r => {
+      const g = c.live ? r.nl : r.n, tot = c.of(c.live ? r.lv : r.all);
+      return { id: r.id, g, tot, v: by === 'avg' ? tot / g : tot };
+    }).filter(x => x.g >= min && x.tot > 0).sort((a, b) => b.v - a.v || a.g - b.g || num(a) - num(b));
+    return { ...c, min, rows };
+  });
+}
+
+/* A melhor marca num jogo: por categoria (top: todas as que chegaram ao máximo, da mais antiga para a mais recente)
+   e de cada jogadora (best[id][k] = { v, g }, a primeira vez que lá chegou). */
+export function gameRecords(an) {
+  const best = {}, top = {};
+  LEAD.forEach(c => { top[c.k] = []; });
+  an.players.forEach(r => {
+    best[r.id] = {};
+    r.lines.forEach(({ g, box, s }) => LEAD.forEach(c => {
+      if (c.live && box) return;
+      const v = c.of(s), b = best[r.id][c.k], t = top[c.k];
+      if (!b || v > b.v) best[r.id][c.k] = { v, g };
+      if (v > 0 && (!t.length || v >= t[0].v)) { if (t.length && v > t[0].v) t.length = 0; t.push({ id: r.id, v, g }); }
+    }));
+  });
+  Object.values(top).forEach(t => t.sort((a, b) => a.g.date.localeCompare(b.g.date)));
+  return { best, top };
+}
+
+/* ---------- Jogos apertados ----------
+   As jogadas do 4.º período e dos prolongamentos feitas com uma diferença de CLOSE pontos ou menos (antes da jogada).
+   Não precisa do relógio: basta o período e a ordem dos registos. */
+export const CLOSE = 5;
+export function closeMoments(live) {
+  const row = () => ({ n: 0, pts: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, tov: 0, pm: 0 });
+  const team = row(), rows = {}, games = [];
+  let against = 0;
+  live.forEach(x => {
+    let us = 0, them = 0; const on = new Set();
+    let any = false;
+    for (const e of x.g.events) {
+      const f = e.made && e.t === 'shot' ? (e.three ? 3 : 2) : e.made && e.t === 'ft' ? 1 : 0, a = e.t === 'opp' ? e.pts || 0 : 0;
+      if (e.q >= 4 && Math.abs(us - them) <= CLOSE && ['shot', 'ft', 'tov', 'opp'].includes(e.t)) {
+        any = true;
+        const R = id => rows[id] || (rows[id] = { id, ...row() });
+        const both = e.p ? [team, R(e.p)] : [team];
+        both.forEach(s => {
+          s.pts += f;
+          if (e.t === 'shot') { s.fga++; if (e.three) s.tpa++; if (e.made) { s.fgm++; if (e.three) s.tpm++; } }
+          else if (e.t === 'ft') { s.fta++; if (e.made) s.ftm++; }
+          else if (e.t === 'tov') s.tov++;
+        });
+        against += a; team.pm += f - a;
+        (e.on || []).forEach(id => { on.add(id); R(id).pm += f - a; });
+      }
+      us += f; them += a;
+    }
+    if (!any) return;
+    on.forEach(id => { rows[id].n++; });
+    games.push(x);
+  });
+  const won = games.filter(x => x.st.team.pts > x.st.opp).length, lost = games.filter(x => x.st.team.pts < x.st.opp).length;
+  return { team, against, rows: Object.values(rows), games, won, lost };
+}
+
+/* ---------- De onde vêm os pontos ---------- */
+
+/* O cinco inicial: quem estava em campo na primeira jogada (uma substituição antes dela é só um acerto). */
+export const startersOf = g => (g.events.find(e => e.t !== 'sub' && e.on && e.on.length) || { on: g.onCourt }).on;
+
+/* Pontos por origem e do cinco inicial / banco, num conjunto de jogos com registo ao vivo. */
+export function pointSources(live) {
+  const r = { n: live.length, pts: 0, paint: 0, mid: 0, three: 0, ft: 0, start: 0, bench: 0 };
+  live.forEach(({ g }) => {
+    const five = new Set(startersOf(g));
+    g.events.forEach(e => {
+      if (!e.made || (e.t !== 'shot' && e.t !== 'ft')) return;
+      const v = e.t === 'ft' ? 1 : e.three ? 3 : 2;
+      r.pts += v;
+      r[e.t === 'ft' ? 'ft' : e.three ? 'three' : zone(e.x, e.y) === 'paint' ? 'paint' : 'mid'] += v;
+      r[five.has(e.p) ? 'start' : 'bench'] += v;
+    });
+  });
+  return r;
 }

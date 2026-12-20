@@ -6,28 +6,46 @@ No registo ao vivo, o botão **RO** da linha Adversário guarda os ressaltos ofe
 
 Os jogos sem vídeo podem ser guardados **só com o boletim** (lançamentos de 2 e triplos marcados, lances livres, faltas e +/− de cada atleta). Contam para os pontos, lances livres, faltas e +/−; as percentagens de lançamento, ressaltos, assistências, perdas e quintetos usam só os jogos com registo ao vivo.
 
-A aba **Análise** junta os jogos terminados de uma equipa. Em **Equipa** mostra:
+A aba **Análise** junta os jogos terminados de uma equipa e está dividida por assunto. As posses do adversário não são registadas e contam-se iguais às nossas. O que está marcado com (admin) só aparece, por enquanto, na conta admin.
 
-- uma leitura automática;
-- resultados, pontos por 100 posses e o ritmo (posses por 40 minutos; cada prolongamento conta 5 minutos);
-- os quatro fatores, nas vitórias e nas derrotas;
-- a média de cada período;
-- o mapa de lançamentos da época;
-- os quintetos da época (os 5 que jogaram mais posses juntos; os outros juntam-se numa linha);
-- a evolução jogo a jogo.
+**Resumo**
 
-Em **Jogadoras** compara as atletas dessa equipa: pontos, eFG%, TS%, ressaltos, assistências, perdas, +/−, uso e o saldo da equipa com e sem cada uma em campo. Toca numa atleta para ver a análise dela nessa equipa. As posses do adversário não são registadas e contam-se iguais às nossas.
+- **Leitura automática**, **resultados** e os números por 100 posses, com o ritmo (posses por 40 minutos; cada prolongamento conta 5 minutos);
+- **Os quatro fatores**, nas vitórias e nas derrotas;
+- **Evolução jogo a jogo**.
 
-A Análise tem ainda estes gráficos, nas duas contas:
+**Períodos e ritmo**
 
-- **Fluxo do marcador** (Equipa): escolhe um jogo com registo ao vivo e vê a diferença no marcador ao longo do jogo, com os maiores parciais a favor e contra. Tocar num ponto mostra o marcador, quem marcou e quem estava em campo. Nos períodos em que o relógio da app correu, cada ponto fica no seu minuto; nos outros, pela ordem em que foi registado.
-- **Com e sem cada jogadora em campo** (Jogadoras): uma barra por jogadora com a diferença entre o saldo da equipa por 100 posses com ela em campo e com ela no banco. Só entra quem tem pelo menos 20 posses em campo e 20 no banco.
-- **Transição** (Equipa): os pontos que marcamos depois de um roubo de bola e os que sofremos depois de uma perda, e quantos pontos vale em média uma posse conforme começa (depois de um roubo, de um ressalto defensivo, de pontos sofridos; e o mesmo para o adversário). Nos períodos em que o relógio da app correu, separa o contra-ataque (a primeira ação da posse até 8 segundos depois de ganhar a bola) do ataque organizado.
-- **Ritmo jogo a jogo** (Equipa): as posses por 40 minutos de cada jogo, a média, o ritmo nas vitórias e nas derrotas, e as vitórias e derrotas nos jogos mais rápidos e mais lentos do que a média.
-- **Rede de assistências** (Equipa): quem assiste quem. À esquerda quem faz a assistência, à direita quem marca, com linhas mais grossas para as ligações mais frequentes, e a parte dos cestos de campo que tiveram assistência.
-- **Eficiência e volume** (Jogadoras): um ponto por jogadora, com o uso (parte das posses que acabam nela) e o TS%. Mostra quem pode lançar mais e quem deve escolher melhor os lançamentos. Só quem tem pelo menos 10 lançamentos de campo.
-- **Duplas** (Jogadoras): um quadrado por par de jogadoras, com o saldo da equipa por 100 posses quando as duas estão em campo juntas, comparado com a média da equipa. Só os pares com pelo menos 15 posses juntas.
-- **Zonas quentes e frias** (Equipa e cada jogadora): o campo dividido em 10 zonas, pintadas a laranja ou a azul conforme rendem mais ou menos pontos por lançamento do que a média da equipa (na jogadora, do que a equipa na mesma zona). Zonas com poucos lançamentos ficam escuras.
+- **Por período**: a média de cada período.
+- **Fluxo do marcador**: escolhe um jogo com registo ao vivo e vê a diferença no marcador ao longo do jogo, com os maiores parciais a favor e contra. Tocar num ponto mostra o marcador, quem marcou e quem estava em campo. Nos períodos em que o relógio da app correu, cada ponto fica no seu minuto; nos outros, pela ordem em que foi registado.
+- **Jogos apertados** (admin): o que a equipa e cada jogadora fizeram no 4.º período e nos prolongamentos com 5 pontos ou menos de diferença no momento da jogada.
+- **Ritmo jogo a jogo**: as posses por 40 minutos de cada jogo, a média, o ritmo nas vitórias e nas derrotas, e as vitórias e derrotas nos jogos mais rápidos e mais lentos do que a média.
+- **Transição**: os pontos que marcamos depois de um roubo de bola e os que sofremos depois de uma perda, e quantos pontos vale em média uma posse conforme começa (depois de um roubo, de um ressalto defensivo, de pontos sofridos; e o mesmo para o adversário). Nos períodos em que o relógio da app correu, separa o contra-ataque (a primeira ação da posse até 8 segundos depois de ganhar a bola) do ataque organizado.
+
+**Lançamento**
+
+- **De onde vêm os pontos** (admin): no garrafão, de média distância, de triplo e de lance livre, e do cinco inicial contra o banco, na época, nas vitórias e nas derrotas.
+- **Lançamento da equipa**: o mapa de lançamentos da época, com as percentagens por zona.
+- **Zonas quentes e frias** (e na análise de cada jogadora): o campo dividido em 10 zonas, pintadas a laranja ou a azul conforme rendem mais ou menos pontos por lançamento do que a média da equipa (na jogadora, do que a equipa na mesma zona). Zonas com poucos lançamentos ficam escuras.
+
+**Quintetos e duplas**
+
+- **Quintetos da época**: os 5 que jogaram mais posses juntos; os outros juntam-se numa linha.
+- **Com e sem cada jogadora em campo**: uma barra por jogadora com a diferença entre o saldo da equipa por 100 posses com ela em campo e com ela no banco. Só entra quem tem pelo menos 20 posses em campo e 20 no banco.
+- **Duplas**: um quadrado por par de jogadoras, com o saldo da equipa por 100 posses quando as duas estão em campo juntas, comparado com a média da equipa. Só os pares com pelo menos 15 posses juntas.
+- **Rede de assistências**: quem assiste quem. À esquerda quem faz a assistência, à direita quem marca, com linhas mais grossas para as ligações mais frequentes, e a parte dos cestos de campo que tiveram assistência.
+
+**Jogadoras**
+
+- **A tabela** compara as atletas dessa equipa: pontos, eFG%, TS%, ressaltos, assistências, perdas, +/−, uso e o saldo da equipa com e sem cada uma em campo. Toca numa atleta para ver a análise dela nessa equipa.
+- **Eficiência e volume**: um ponto por jogadora, com o uso (parte das posses que acabam nela) e o TS%. Mostra quem pode lançar mais e quem deve escolher melhor os lançamentos. Só quem tem pelo menos 10 lançamentos de campo.
+
+**Líderes e recordes** (admin)
+
+- **Líderes da época**: as três primeiras em pontos, triplos, lances livres, ressaltos, assistências e roubos, por média ou no total. Na média só entra quem jogou pelo menos um terço dos jogos.
+- **Recordes num jogo**: a melhor marca da equipa em cada categoria e a de cada jogadora, com o jogo em que aconteceu.
+
+**Comparar** (admin; também pelo botão na análise de uma jogadora): duas jogadoras lado a lado, com os números, os mapas de lançamentos e as zonas.
 
 **Relatórios individuais** (PDF só com as estatísticas de uma atleta):
 

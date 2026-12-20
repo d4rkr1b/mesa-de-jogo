@@ -348,6 +348,49 @@
   /* transição */
   .chart .halo{paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
   .chart .gt{fill:var(--mute);font:600 11px var(--body);letter-spacing:.06em;text-transform:uppercase}
+  /* separadores da análise */
+  .anatabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+  .anatabs button{font-family:var(--display);font-weight:600;font-size:16px;padding:8px 14px;border-radius:8px;background:var(--raise);color:var(--mute)}
+  .anatabs button[aria-pressed="true"]{background:var(--ink);color:var(--ground)}
+  @media (max-width:560px){ .anatabs button{flex:1 1 auto;font-size:15px;padding:9px 10px} }
+  /* líderes e recordes */
+  .leads{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+  .lead{background:var(--raise);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+  .lead button{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:6px;align-items:baseline;text-align:left;padding:4px 0;color:var(--mute);border-radius:6px}
+  .lead .n{font-family:var(--display);font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}
+  .lead .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+  .lead b{font-family:var(--display);font-size:18px;font-variant-numeric:tabular-nums}
+  .lead .first{color:var(--ink)}
+  .lead .first b{font-size:26px;line-height:1;color:var(--accent)}
+  .rec{color:var(--accent)}
+  td.pb{cursor:pointer}
+  td.pb span{display:block;font-size:11px;color:var(--mute)}
+  td.pb:hover{background:var(--raise)}
+  @media (max-width:1100px){ .leads{grid-template-columns:repeat(3,minmax(0,1fr))} }
+  @media (max-width:560px){ .leads{grid-template-columns:repeat(2,minmax(0,1fr))} .lead{padding:10px} .lead button{grid-template-columns:18px minmax(0,1fr) auto;gap:4px} .lead .first b{font-size:21px} }
+  /* comparar duas jogadoras */
+  .cmppick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:10px}
+  .cmphead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+  .cmphead i{width:12px;height:12px;border-radius:3px;flex:none}
+  .cmphead select.pick{flex:0 1 auto;font-size:16px}
+  .cmprow{display:grid;grid-template-columns:56px minmax(0,1fr) 210px minmax(0,1fr) 56px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+  .cmprow b{font-family:var(--display);font-weight:500;font-size:19px;color:var(--mute);font-variant-numeric:tabular-nums}
+  .cmprow b.l{text-align:right} .cmprow b.win{color:var(--ink);font-weight:700}
+  .cmprow .t{text-align:center;font-size:13px;color:var(--mute);line-height:1.25}
+  .cmprow .bar{display:flex;height:12px}
+  .cmprow .bar.l{justify-content:flex-end}
+  .cmprow .bar i{display:block;height:100%}
+  .cmprow .bar.l i{border-radius:4px 0 0 4px} .cmprow .bar.r i{border-radius:0 4px 4px 0}
+  .cmpmaps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .cmpmaps svg{width:100%;display:block;border-radius:10px}
+  .cmpzones td span{display:block;font-size:12px;color:var(--mute)}
+  @media (max-width:560px){
+    .cmppick{gap:8px}
+    .cmphead select.pick{width:calc(100% - 20px)}
+    .cmprow{grid-template-columns:48px minmax(0,1fr) minmax(0,1fr) 48px;gap:4px 8px}
+    .cmprow .t{grid-column:1 / -1;grid-row:1}
+    .cmpmaps{grid-template-columns:minmax(0,1fr)}
+  }
   /* eficiência e volume */
   .chart .sd{stroke:var(--panel);stroke-width:2}
   .chart .qt{fill:var(--faint);font-size:11px;font-family:var(--body)}

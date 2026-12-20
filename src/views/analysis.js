@@ -1,12 +1,14 @@
-import { db, P, UI, app, save, TEAMS, surname, short } from '../state.js';
+import { db, P, UI, app, save, TEAMS, surname, short, mode } from '../state.js';
 import { $, esc, fmtDate, pct, sgn, pmCls, qLabel, pc, toast, shareFile } from '../util.js';
 import { preloadReport, reportModule } from '../pdf.js';
-import { teamAnalysis, FAST } from '../analysis.js';
+import { teamAnalysis, FAST, LEAD, leaders, gameRecords, CLOSE, closeMoments, pointSources, zoneTable } from '../analysis.js';
 import { playedIn } from '../stats.js';
-import { ZONES, FINE } from '../court.js';
-import { C_US, C_THEM, ZCOLORS, lineChart, bindCharts, shotsCard, flowChart, diffBars, zoneMap, fineTable, pairMatrix, assistNet, scatterChart, pppBars } from './charts.js';
+import { ZONES, FINE, courtLines, mark } from '../court.js';
+import { C_US, C_THEM, ZCOLORS, lineChart, bindCharts, shotsCard, flowChart, diffBars, zoneMap, fineTable, pairMatrix, assistNet, scatterChart, pppBars, groupBars } from './charts.js';
 
-/* Aba Análise: dados avançados de uma equipa (Sub18, Sub22, Seniores) e das suas jogadoras, só com os jogos terminados. */
+/* Aba Análise: dados avançados de uma equipa (Sub18, Sub22, Seniores) e das suas jogadoras, só com os jogos terminados,
+   divididos por assunto em separadores (TABS).
+   Líderes e recordes, jogos apertados, origem dos pontos e comparar jogadoras: por enquanto só na conta admin. */
 
 const f1 = v => v == null || !isFinite(v) ? '–' : (Math.abs(v) < .05 ? 0 : v).toFixed(1);
 const s1 = v => v == null || !isFinite(v) ? '–' : (v >= .05 ? '+' : '') + f1(v);
@@ -19,28 +21,46 @@ function defaultTeam() {
   return last ? last.comp : TEAMS[0];
 }
 
+/* [chave, nome, o que tem, conteúdo, só na conta admin] */
+const TABS = [
+  ['resumo', 'Resumo', 'Como está a correr a época: resultados, os quatro fatores e a evolução jogo a jogo.', an => summaryView(an)],
+  ['periodos', 'Períodos e ritmo', 'Como correm os jogos: cada período, o marcador, o ritmo e a transição.',
+    an => periodsCard(an) + flowCard(an) + (an.nl && !mode.viewer ? closeCard(an) : '') + paceCard(an) + transitionCard(an)],
+  ['lancamento', 'Lançamento', 'De onde lançamos e onde rende mais.',
+    an => (mode.viewer ? '' : sourcesCard(an)) + shotsCard(an.shots, an.nl, 'Lançamento da equipa') + teamZonesCard(an)],
+  ['quintetos', 'Quintetos e duplas', 'Quem joga melhor com quem.', an => (an.nl ? lineupsCard(an) : '') + onOffCard(an) + pairsCard(an) + assistCard(an)],
+  ['jogadoras', 'Jogadoras', 'Os números de cada uma. Toca numa jogadora para ver a análise dela.', an => playersView(an)],
+  ['recordes', 'Líderes e recordes', 'Quem lidera cada categoria e as melhores marcas num jogo.', an => leadersCard(an) + recordsCard(an), true],
+  ['comparar', 'Comparar', 'Duas jogadoras lado a lado.', an => compareView(an), true]
+];
+
 export function render() {
   const A = UI.ana;
   if (!TEAMS.includes(A.team)) A.team = defaultTeam();
+  const tabs = TABS.filter(t => !t[4] || !mode.viewer), cur = tabs.find(([k]) => k === A.sub) || tabs[0];
+  A.sub = cur[0];
   const an = teamAnalysis(A.team);
   const nb = an.n - an.nl;
   const head = `<div class="card"><div class="rowline" style="margin:0"><h2>Análise</h2>
-      <span class="btnrow"><span class="seg big-seg">${TEAMS.map(t => `<button data-n="team" data-v="${t}" aria-pressed="${A.team === t}">${t}</button>`).join('')}</span>
-      <span class="seg big-seg">${[['equipa', 'Equipa'], ['jogadoras', 'Jogadoras']].map(([k, v]) => `<button data-n="sub" data-v="${k}" aria-pressed="${A.sub === k}">${v}</button>`).join('')}</span></span></div>
-      ${an.n ? `<p class="hint" style="margin:8px 0 0">${games(an.n)} terminados dos ${esc(A.team)}${nb ? ` · ${an.nl} com registo ao vivo, ${nb} só com boletim` : ''}</p>` : ''}</div>`;
+      <span class="seg big-seg">${TEAMS.map(t => `<button data-n="team" data-v="${t}" aria-pressed="${A.team === t}">${t}</button>`).join('')}</span></div>
+      ${an.n ? `<p class="hint" style="margin:6px 0 0">${an.n} ${an.n === 1 ? 'jogo terminado' : 'jogos terminados'} dos ${esc(A.team)}${nb ? ` · ${an.nl} com registo ao vivo, ${nb} só com boletim` : ''}</p>
+      <div class="anatabs" role="group" aria-label="Partes da análise">${tabs.map(([k, v]) => `<button data-n="sub" data-v="${k}" aria-pressed="${A.sub === k}">${v}</button>`).join('')}</div>
+      <p class="hint" style="margin:8px 0 0">${cur[2]}</p>` : ''}</div>`;
   let body;
   if (!an.n) body = `<div class="card"><p class="hint" style="margin:0">Ainda não há jogos terminados dos ${esc(A.team)}. A análise aparece quando terminares o primeiro.</p></div>`;
-  else if (A.sub === 'jogadoras') {
-    const r = A.sel && an.players.find(x => x.id === A.sel && P[x.id]);
-    if (!r) A.sel = null;
-    body = r ? playerView(an, r) : playersTable(an);
-  } else body = teamView(an);
+  else body = cur[3](an) || `<div class="card"><p class="hint" style="margin:0">Esta parte precisa de jogos com registo ao vivo, e os ${esc(A.team)} só têm jogos com boletim.</p></div>`;
   $('v-ana').innerHTML = head + body;
 }
 
-/* ---------- Equipa ---------- */
+function playersView(an) {
+  const A = UI.ana, r = A.sel && an.players.find(x => x.id === A.sel && P[x.id]);
+  if (!r) A.sel = null;
+  return r ? playerView(an, r) : playersTable(an) + effCard(an);
+}
 
-function teamView(an) {
+/* ---------- Resumo ---------- */
+
+function summaryView(an) {
   const F = an.all, n = an.n, nl = an.nl;
   const live = nl < n ? ` · ${games(nl)} com registo` : '';
   const results = `<div class="card"><h2>Resultados e eficiência</h2><div class="tiles">
@@ -52,9 +72,7 @@ function teamView(an) {
         + tile(s1(F.ortg - F.drtg), `Saldo por 100 posses${live}`, cls(F.ortg - F.drtg)) + tile(f1(F.pace), `Ritmo: posses por 40 minutos${live}`) : ''}
     </div>
     <p class="legend">Por 100 posses compara jogos com ritmos diferentes. Posses (estimativa) = lançamentos de campo − ressaltos ofensivos + perdas de bola + 0,44 × lances livres; as do adversário contam-se iguais às nossas. O ritmo é o número de posses por 40 minutos (cada prolongamento conta 5 minutos).${nl ? '' : ' Os números por posse precisam de jogos com registo ao vivo.'}</p></div>`;
-  if (!nl) return results + periodsCard(an) + evolutionCard(an);
-  return insightsCard(an) + results + factorsCard(an) + transitionCard(an) + paceCard(an) + periodsCard(an) + flowCard(an)
-    + shotsCard(an.shots, an.nl, 'Lançamento da equipa') + teamZonesCard(an) + lineupsCard(an) + assistCard(an) + evolutionCard(an);
+  return (nl ? insightsCard(an) : '') + results + (nl ? factorsCard(an) : '') + evolutionCard(an);
 }
 
 const FACTORS = [
@@ -170,6 +188,95 @@ function evolutionCard(an) {
     <p class="legend">Toca num ponto do gráfico para ver os números desse jogo, ou num jogo da tabela para abrir a ficha.</p></div>`;
 }
 
+/* ---------- Líderes e recordes da época ---------- */
+
+const who = id => `#${P[id].num} ${esc(short(P[id]))}`;
+
+function leadersCard(an) {
+  const by = UI.ana.lead, cats = leaders(an, by).map(c => ({ ...c, rows: c.rows.filter(x => P[x.id]) })).filter(c => c.rows.length);
+  if (!cats.length) return '';
+  const box = c => {
+    const top = c.rows.slice(0, 3), same = c.rows.slice(3).filter(x => x.v === top[2].v).length;
+    const fmt = v => by === 'avg' ? f1(v) : String(v);
+    return `<div class="lead"><div class="label">${c.t}</div>${top.map((x, i) => `<button data-n="lead" data-v="${x.id}" class="${i ? '' : 'first'}">
+      <span class="n">${P[x.id].num}</span><span class="nm">${esc(short(P[x.id]))}</span><b>${fmt(x.v)}</b></button>`).join('')}
+      ${same ? `<div class="hint">e mais ${same} com ${fmt(top[2].v)}</div>` : ''}</div>`;
+  };
+  const mins = [...new Set(cats.map(c => c.min))].filter(m => m > 1), nb = an.n > an.nl;
+  return `<div class="card"><div class="rowline"><h2>Líderes da época</h2>
+      <div class="seg">${[['avg', 'Média por jogo'], ['tot', 'Total']].map(([k, t]) => `<button data-n="leadby" data-v="${k}" aria-pressed="${by === k}">${t}</button>`).join('')}</div></div>
+    <div class="leads">${cats.map(box).join('')}</div>
+    <p class="legend">${nb ? 'Pontos, triplos e lances livres (marcados) contam todos os jogos; ressaltos, assistências e roubos, só os jogos com registo ao vivo. ' : 'Triplos e lances livres são os marcados. '}${by === 'avg' && mins.length
+      ? `Na média só entra quem jogou pelo menos um terço dos jogos (${mins.sort((a, b) => a - b).join(' ou ')}). ` : ''}Toca numa jogadora para ver a análise dela.</p></div>`;
+}
+
+function recordsCard(an) {
+  const { best, top } = gameRecords(an);
+  const cats = LEAD.filter(c => top[c.k].some(x => P[x.id]));
+  if (!cats.length) return '';
+  const vs = g => `vs ${esc(g.opponent)} · ${fmtDate(g.date)}`;
+  const rows = cats.map(c => {
+    const t = top[c.k].filter(x => P[x.id]), x = t[0], more = t.slice(1);
+    const eq = more.length === 1 ? ` <span class="hint">${more[0].id === x.id ? 'e outra vez' : `igualado por ${who(more[0].id)}`} (${fmtDate(more[0].g.date)})</span>` : more.length ? ` <span class="hint">igualado mais ${more.length} vezes</span>` : '';
+    return `<tr class="click" data-n="open" data-v="${x.g.id}"><td>${c.t}</td><td><b class="rec">${x.v}</b></td><td style="text-align:left">${who(x.id)}${eq}</td><td style="text-align:left">${vs(x.g)}</td></tr>`;
+  }).join('');
+  const pl = an.players.filter(r => P[r.id]).sort((a, b) => P[a.id].num - P[b.id].num);
+  const cell = (r, c) => {
+    const b = best[r.id][c.k];
+    if (!b) return '<td><span class="hint">–</span></td>';
+    if (!b.v) return '<td>0</td>';
+    return `<td class="pb" data-n="open" data-v="${b.g.id}" title="${vs(b.g)}"><b class="${b.v === top[c.k][0].v ? 'rec' : ''}">${b.v}</b><span>${fmtDate(b.g.date)}</span></td>`;
+  };
+  return `<div class="card"><h2>Recordes num jogo</h2>
+    <div class="tablewrap"><table><thead><tr><th>Categoria</th><th>Recorde</th><th style="text-align:left">Jogadora</th><th style="text-align:left">Jogo</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="label" style="margin:18px 0 6px">A melhor marca de cada jogadora</div>
+    <div class="tablewrap"><table class="anatable"><thead><tr><th>Jogadora</th>${cats.map(c => `<th>${c.ab}</th>`).join('')}</tr></thead>
+      <tbody>${pl.map(r => `<tr><td><span class="nn">${P[r.id].num}</span>${esc(short(P[r.id]))}</td>${cats.map(c => cell(r, c)).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="legend">A laranja, o recorde da equipa. ${cats.map(c => `${c.ab} ${c.t.toLowerCase()}`).join(' · ')}.${an.n > an.nl ? ' Os jogos só com boletim contam para os pontos, triplos e lances livres.' : ''} Toca numa marca para abrir esse jogo.</p></div>`;
+}
+
+/* ---------- Jogos apertados ---------- */
+
+function closeCard(an) {
+  const c = closeMoments(an.live), t = c.team;
+  const what = `4.º período ou prolongamento com ${CLOSE} pontos ou menos de diferença`;
+  if (!c.games.length) return `<div class="card"><h2>Jogos apertados</h2><p class="hint" style="margin:0">Ainda não houve nenhum jogo com registo ao vivo que chegasse ao ${what}.</p></div>`;
+  const efg = s => s.fga ? (s.fgm + .5 * s.tpm) / s.fga : null, n = c.games.length;
+  const tiles = tile(`${c.won}–${c.lost}`, `Vitórias–derrotas ${n === 1 ? 'no jogo apertado' : `nos ${n} jogos apertados`} (de ${an.nl} com registo)`)
+    + tile(`${t.pts}–${c.against}`, 'Pontos marcados e sofridos nesses momentos', pmCls(t.pts - c.against))
+    + tile(pc(efg(t)), `eFG% nesses momentos (${pc(an.all.efg)} na época)`)
+    + tile(`${t.ftm}/${t.fta}`, `Lances livres${t.fta ? ` (${pct(t.ftm, t.fta)})` : ''}`)
+    + tile(String(t.tov), 'Perdas de bola');
+  const rows = c.rows.filter(r => P[r.id]).sort((a, b) => b.pts - a.pts || b.fga - a.fga || b.n - a.n || P[a.id].num - P[b.id].num);
+  const ma = (m, a) => a ? `${m}/${a}` : '<span class="hint">–</span>';
+  return `<div class="card"><h2>Jogos apertados</h2><div class="tiles" style="margin-bottom:12px">${tiles}</div>
+    <div class="tablewrap"><table class="anatable"><thead><tr><th>Jogadora</th><th>J</th><th>PTS</th><th>LC</th><th>3P</th><th>LL</th><th>eFG%</th><th>PB</th><th>+/−</th></tr></thead>
+      <tbody>${rows.map(r => `<tr class="click" data-n="lead" data-v="${r.id}"><td><span class="nn">${P[r.id].num}</span>${esc(short(P[r.id]))}</td><td>${r.n}</td><td><b>${r.pts}</b></td><td>${ma(r.fgm, r.fga)}</td><td>${ma(r.tpm, r.tpa)}</td><td>${ma(r.ftm, r.fta)}</td><td>${pc(efg(r))}</td><td>${r.tov}</td><td class="${pmCls(r.pm)}">${sgn(r.pm)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="legend">Só as jogadas do ${what}: conta a diferença no marcador no momento de cada jogada. Mostra em quem a equipa confia quando o jogo aperta, quem marca, quem falha e quem perde a bola.
+      J jogos em que esteve em campo nesses momentos · LC lançamentos de campo · LL lances livres · PB perdas de bola · +/− o saldo da equipa com ela em campo. São poucas jogadas por jogo: só com vários jogos é que os números dizem alguma coisa. Só os jogos com registo ao vivo.</p></div>`;
+}
+
+/* ---------- De onde vêm os pontos ---------- */
+
+function sourcesCard(an) {
+  const won = x => x.st.team.pts > x.st.opp, lost = x => x.st.team.pts < x.st.opp;
+  const S = pointSources(an.live), W = pointSources(an.live.filter(won)), L = pointSources(an.live.filter(lost));
+  if (!S.pts) return '';
+  const parts = [['paint', 'No garrafão'], ['mid', 'Média distância'], ['three', 'Triplos'], ['ft', 'Lances livres']];
+  const side = [['start', 'Cinco inicial'], ['bench', 'Banco']];
+  const bars = list => list.map(([k, label]) => ({
+    label, v: S[k] / S.n, vt: f1(S[k] / S.n), sub: n => pct(S[k], S.pts) + (n ? '' : ' dos pontos'),
+    tip: { head: label, rows: [{ k: C_US, b: f1(S[k] / S.n), t: 'pontos por jogo' }, { b: pct(S[k], S.pts), t: 'dos pontos da equipa' }, { b: String(S[k]), t: `pontos em ${games(S.n)}` }] }
+  }));
+  const chart = groupBars('src', [{ title: 'Pontos por jogo', color: C_US, rows: bars(parts) }, { title: 'Cinco inicial e banco', color: C_US, rows: bars(side) }], { aria: 'Pontos por jogo, por origem' });
+  const row = ([k, label]) => `<tr><td>${label}</td>${[W, L].map(x => `<td>${f1(x[k] / x.n)}</td><td>${pct(x[k], x.pts)}</td>`).join('')}<td class="${cls(W[k] / W.n - L[k] / L.n)}">${s1(W[k] / W.n - L[k] / L.n)}</td></tr>`;
+  const wl = W.n && L.n ? `<div class="label" style="margin:16px 0 6px">Nas vitórias e nas derrotas</div><div class="tablewrap"><table>
+      <thead><tr><th>Origem</th><th>Vitórias (${W.n})</th><th>%</th><th>Derrotas (${L.n})</th><th>%</th><th>Dif.</th></tr></thead><tbody>${[...parts, ...side].map(row).join('')}</tbody></table></div>` : '';
+  return `<div class="card"><h2>De onde vêm os pontos</h2>${chart}${wl}
+    <p class="legend">Os pontos no garrafão são os cestos de 2 marcados dentro da área pintada, e a média distância os outros cestos de 2, pelo sítio marcado no campo. O cinco inicial é quem estava em campo na primeira jogada de cada jogo; o banco são todas as outras.
+      ${wl ? 'Na tabela, pontos por jogo e a parte dos pontos da equipa (%); Dif. é o que se marcou a mais nas vitórias. ' : ''}Só os jogos com registo ao vivo. Toca numa barra para ver os números.</p></div>`;
+}
+
 /* ---------- Fluxo do marcador ---------- */
 
 function flowCard(an) {
@@ -255,13 +362,13 @@ function transitionCard(an) {
     { label: 'Nós: contra-ataque', ...c.us.fast }, { label: 'Nós: ataque organizado', ...c.us.set },
     { label: 'Adversário: contra-ataque', ...c.them.fast, color: C_THEM }, { label: 'Adversário: organizado', ...c.them.set, color: C_THEM }] });
   const clkNote = hasClk
-    ? `Contra-ataque: a primeira ação da posse (lançamento, lance livre ou perda) acontece até ${FAST} segundos depois de recuperarmos a bola (roubo, ressalto defensivo ou depois de pontos sofridos), e o mesmo para o adversário. Só conta nos períodos em que o relógio da app correu (${T.periods} ${T.periods === 1 ? 'período' : 'períodos'} em ${games(T.games)}).`
-    : 'O contra-ataque (posses que acabam nos primeiros segundos) precisa do relógio da app a correr durante o jogo; ainda não há períodos com relógio nesta equipa.';
+    ? ` Contra-ataque: a primeira ação da posse (lançamento, lance livre ou perda) acontece até ${FAST} segundos depois de recuperarmos a bola (roubo, ressalto defensivo ou depois de pontos sofridos), e o mesmo para o adversário. Só conta nos períodos em que o relógio da app correu (${T.periods} ${T.periods === 1 ? 'período' : 'períodos'} em ${games(T.games)}).`
+    : '';
   return `<div class="card"><h2>Transição</h2><div class="tiles" style="margin-bottom:12px">${tiles}</div>
     ${pppBars('trans', groups)}
     <p class="legend">Cada posse começa quando ganhamos a bola e acaba quando a perdemos (cesto, falha sem ressalto ofensivo ou perda); os ressaltos ofensivos e os lances livres ficam na mesma posse.
       As barras mostram quantos pontos vale, em média, uma posse conforme começa (depois de um roubo, de um ressalto defensivo…); a linha tracejada é a média de todas, e o número a seguir ao valor é o número de posses.
-      ${clkNote} As perdas de bola do adversário sem roubo não são registadas, por isso os pontos depois de perdas do adversário contam só os roubos. Só os jogos com registo ao vivo. Toca numa barra para ver os números.</p></div>`;
+     ${clkNote} As perdas de bola do adversário sem roubo não são registadas, por isso os pontos depois de perdas do adversário contam só os roubos. Só os jogos com registo ao vivo. Toca numa barra para ver os números.</p></div>`;
 }
 
 /* ---------- Ritmo jogo a jogo ---------- */
@@ -398,8 +505,7 @@ function playersTable(an) {
     <p class="legend">J jogos${hasBox ? ' · J reg. jogos com registo ao vivo' : ''} · PTS e +/− contam todos os jogos; eFG%, TS%, RT ressaltos, AST assistências, PB perdas de bola e AST/PB só os jogos com registo ao vivo ·
       <b>Uso</b>: parte das posses da equipa que acabam nela (lançamento, lance livre ou perda) enquanto está em campo ·
       <b>Em campo</b> e <b>Fora</b>: saldo da equipa por 100 posses com ela em campo e sem ela · <b>Dif.</b> a diferença entre os dois.
-      Toca numa jogadora para ver a análise dela nesta equipa.</p></div>`
-    + onOffCard(an) + effCard(an) + pairsCard(an);
+      Toca numa jogadora para ver a análise dela nesta equipa.</p></div>`;
 }
 
 function playerView(an, r) {
@@ -412,7 +518,7 @@ function playerView(an, r) {
       <div style="min-width:0;flex:1"><h2 style="margin:0 0 4px">${esc(p.name)}</h2>
         <div class="hint" style="font-size:14px">${esc(A.team)} · ${games(x.n)}${x.nl < x.n ? ` (${x.nl} com registo ao vivo)` : ''}</div></div>
       <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
-        <button class="btn-sm" data-n="back">← Todas as jogadoras</button>
+        <span class="btnrow">${mode.viewer ? '' : `<button class="btn-sm" data-n="cmpwith" data-v="${p.id}">Comparar</button>`}<button class="btn-sm" data-n="back">← Todas as jogadoras</button></span>
         <span class="btnrow"><button class="btn-sm" data-n="ficha" data-v="${p.id}">Ficha da atleta</button><button class="btn-sm go" data-n="pdf" data-v="${p.id}">Relatório PDF</button></span>
       </div></div>`;
   const tiles = `<div class="card"><div class="tiles">
@@ -453,6 +559,57 @@ function playerView(an, r) {
   return head + tiles + evo + shotsCard(shots, r.nl, 'Lançamento') + zones + log;
 }
 
+/* ---------- Comparar duas jogadoras ---------- */
+
+function compareView(an) {
+  const C = UI.ana.cmp, list = an.players.filter(r => P[r.id]);
+  if (list.length < 2) return '<div class="card"><p class="hint" style="margin:0">Para comparar são precisas pelo menos duas jogadoras com jogos terminados nesta equipa.</p></div>';
+  // sem escolha (ou se uma não jogou nesta equipa), ficam as que marcam mais pontos por jogo
+  const byPts = list.slice().sort((a, b) => b.all.pts / b.n - a.all.pts / a.n);
+  [0, 1].forEach(i => { if (!list.some(r => r.id === C[i]) || (i && C[1] === C[0])) C[i] = byPts.find(r => r.id !== C[1 - i]).id; });
+  const R = C.map(id => line(list.find(r => r.id === id))), col = [C_US, C_THEM];
+  const opts = cur => list.slice().sort((a, b) => P[a.id].num - P[b.id].num).map(r => `<option value="${r.id}"${r.id === cur ? ' selected' : ''}>#${P[r.id].num} ${esc(P[r.id].name)}</option>`).join('');
+  const pick = i => `<div class="cmphead"><i style="background:${col[i]}"></i><select class="pick" data-n="cmp" data-i="${i}" aria-label="${i ? 'Segunda' : 'Primeira'} jogadora">${opts(C[i])}</select>
+      <span class="hint">${games(R[i].n)}${R[i].nl < R[i].n ? ` · ${R[i].nl} com registo` : ''}</span></div>`;
+
+  const lv = k => x => x.nl ? x.r.lv[k] / x.nl : null;
+  // [nome, valor, formato, o que é melhor: 1 mais, -1 menos, 0 não se compara, barra?]
+  const M = [
+    ['Pontos por jogo', x => x.pts, f1, 1], ['eFG%', x => x.efg, pc, 1], ['TS%', x => x.ts, pc, 1],
+    ['Triplos marcados por jogo', x => x.r.all.tpm / x.n, f1, 1], ['Lances livres (%)', x => x.r.all.fta ? x.r.all.ftm / x.r.all.fta : null, pc, 1],
+    ['Ressaltos ofensivos', lv('orb'), f1, 1], ['Ressaltos defensivos', lv('drb'), f1, 1], ['Assistências', lv('ast'), f1, 1],
+    ['Roubos', lv('stl'), f1, 1], ['Desarmes', lv('blk'), f1, 1], ['Perdas de bola', lv('tov'), f1, -1], ['Faltas', x => x.r.all.pf / x.n, f1, -1],
+    ['Uso (posses que acabam nela)', x => x.usage, pc, 0], ['Posses em campo por jogo', x => x.nl ? Math.max(0, x.r.on.poss) / x.nl : null, v => v == null ? '–' : String(Math.round(v)), 0],
+    ['+/− por jogo', x => x.pm, s1, 1, true], ['Saldo por 100 posses em campo', x => x.onNet, s1, 1, true]
+  ];
+  const rows = M.map(([t, get, fmt, good, signed]) => {
+    const v = R.map(get);
+    if (v[0] == null && v[1] == null) return '';
+    const same = v[0] == null || v[1] == null || !good || fmt(v[0]) === fmt(v[1]);
+    const win = same ? -1 : (v[0] - v[1]) * good > 0 ? 0 : 1, max = Math.max(...v.map(x => x || 0));
+    const bar = i => `<span class="bar ${i ? 'r' : 'l'}">${signed || !v[i] || max <= 0 ? '' : `<i style="width:${Math.max(2, 100 * v[i] / max).toFixed(1)}%;background:${col[i]}"></i>`}</span>`;
+    const val = i => `<b class="${i ? 'r' : 'l'} ${win === i ? 'win' : ''}">${fmt(v[i])}</b>`;
+    return `<div class="cmprow">${val(0)}${bar(0)}<span class="t">${t}</span>${bar(1)}${val(1)}</div>`;
+  }).join('');
+  const table = `<div class="card"><div class="cmppick">${pick(0)}${pick(1)}</div><div class="cmp">${rows}</div>
+    <p class="legend">A negrito, quem está melhor em cada linha (nas perdas e nas faltas, quem tem menos). Só os jogos dos ${esc(an.team)}: os pontos, triplos, lances livres, faltas e +/− contam todos; o resto, só os jogos com registo ao vivo.
+      ${an.nl ? 'As posses em campo mostram quem joga mais, já que não temos os minutos: quem está mais tempo em campo tem mais ocasiões para tudo.' : ''}</p></div>`;
+
+  const shots = C.map(id => an.shots.filter(e => e.p === id));
+  if (!shots[0].length && !shots[1].length) return table;
+  const map = i => {
+    const s = shots[i], m = s.filter(e => e.made).length;
+    return `<div><div class="cmphead" style="margin-bottom:8px"><i style="background:${col[i]}"></i><b>${who(C[i])}</b><span class="hint">${s.length ? `${m}/${s.length} · ${pct(m, s.length)}` : 'sem lançamentos'}</span></div>
+      <svg class="dense" viewBox="-2 -2 154 144" role="img" aria-label="Mapa de lançamentos de ${esc(P[C[i]].name)}">${courtLines()}${s.map(e => mark(e)).join('')}</svg></div>`;
+  };
+  const Z = shots.map(zoneTable), zcell = (i, k) => { const z = Z[i][k]; return z.a ? `<td><b>${pct(z.m, z.a)}</b> ${z.m}/${z.a}<span>${pct(z.a, shots[i].length)} dos dela</span></td>` : '<td><span>não lançou</span></td>'; };
+  return table + `<div class="card"><h2>Lançamentos</h2><div class="cmpmaps">${map(0)}${map(1)}</div>
+    <div class="tablewrap" style="margin-top:14px"><table class="cmpzones"><thead>
+      <tr><th>Zona</th>${C.map(id => `<th>${who(id)}</th>`).join('')}</tr></thead>
+      <tbody>${Object.keys(ZONES).map(k => `<tr><td>${ZONES[k]}</td>${zcell(0, k)}${zcell(1, k)}</tr>`).join('')}</tbody></table></div>
+    <p class="legend">● cesto · ✕ falhado. Por baixo da percentagem, a parte dos lançamentos dela que foram nessa zona. Só os jogos com registo ao vivo.</p></div>`;
+}
+
 function openGame(id) {
   if (!db.games.some(g => g.id === id)) return;
   db.meta.currentGameId = id; save('meta');
@@ -468,6 +625,9 @@ export function init() {
     if (a === 'team') { A.team = val; A.sel = null; }
     else if (a === 'sub') { A.sub = val; A.sel = null; }
     else if (a === 'sort') { A.sort = val; app.render(); return; }
+    else if (a === 'leadby') { A.lead = val; app.render(); return; }
+    else if (a === 'lead') { A.sub = 'jogadoras'; A.sel = val; }
+    else if (a === 'cmpwith') { A.sub = 'comparar'; A.cmp = [val, A.cmp[1] === val ? null : A.cmp[1]]; }
     else if (a === 'sel') A.sel = val;
     else if (a === 'back') A.sel = null;
     else if (a === 'ficha') { Object.assign(UI.atl, { sub: 'plantel', sel: val, editing: null }); UI.view = 'atl'; }
@@ -485,6 +645,12 @@ export function init() {
   // jogo escolhido no fluxo do marcador
   v.addEventListener('change', e => {
     if (e.target.dataset.n === 'flow') { UI.ana.flow = e.target.value; app.render(); }
+    else if (e.target.dataset.n === 'cmp') {
+      // escolher a que já está do outro lado troca as duas de lugar
+      const C = UI.ana.cmp, i = +e.target.dataset.i, id = e.target.value;
+      if (C[1 - i] === id) C[1 - i] = C[i];
+      C[i] = id; app.render();
+    }
   });
   bindCharts(v);
   // ao rodar o iPad, volta a desenhar os gráficos à nova largura
