@@ -1,4 +1,4 @@
-import { db, P, UI, app, mode, save, TEAMS, surname, short } from '../state.js';
+import { db, P, UI, app, save, TEAMS, surname, short } from '../state.js';
 import { $, esc, fmtDate, pct, sgn, pmCls, qLabel, pc, toast, shareFile } from '../util.js';
 import { preloadReport, reportModule } from '../pdf.js';
 import { teamAnalysis, FAST, LEAD, leaders, gameRecords, CLOSE, closeMoments, pointSources, zoneTable } from '../analysis.js';
@@ -231,7 +231,7 @@ function recordsCard(an) {
     <div class="label" style="margin:18px 0 6px">A melhor marca de cada jogadora</div>
     <div class="tablewrap"><table class="anatable"><thead><tr><th>Jogadora</th>${cats.map(c => `<th>${c.ab}</th>`).join('')}</tr></thead>
       <tbody>${pl.map(r => `<tr><td><span class="nn">${P[r.id].num}</span>${esc(short(P[r.id]))}</td>${cats.map(c => cell(r, c)).join('')}</tr>`).join('')}</tbody></table></div>
-    <p class="legend">A ${mode.viewer ? 'laranja' : 'azul'}, o recorde da equipa. ${cats.map(c => `${c.ab} ${c.t.toLowerCase()}`).join(' · ')}.${an.n > an.nl ? ' Os jogos só com boletim contam para os pontos, triplos e lances livres.' : ''} Toca numa marca para abrir esse jogo.</p></div>`;
+    <p class="legend">A azul, o recorde da equipa. ${cats.map(c => `${c.ab} ${c.t.toLowerCase()}`).join(' · ')}.${an.n > an.nl ? ' Os jogos só com boletim contam para os pontos, triplos e lances livres.' : ''} Toca numa marca para abrir esse jogo.</p></div>`;
 }
 
 /* ---------- Jogos apertados ---------- */
@@ -303,7 +303,7 @@ function zonesCard(id, shots, { ref, refName, min, compare }) {
   if (!hot.length && !cold.length) sum.push(`<li>Nenhuma zona se afasta da referência mais de 0,05 pts por lançamento.</li>`);
   return `<div class="card"><h2>Zonas quentes e frias</h2><div class="shotlayout">${html}
     <div>${swatches('Mais fria', 'Mais quente', HEAT)}<ul class="insights heat" style="margin:10px 0 0">${sum.join('')}</ul>
-      <p class="legend">Cada zona tem a percentagem e os lançamentos (marcados/tentados). A cor compara os pontos por lançamento na zona com ${compare}: cinzento é quase igual (menos de 0,05 de diferença); cada tom a mais de ${mode.viewer ? 'laranja' : 'vermelho'} ou azul é uma diferença maior (0,05, 0,15 e 0,30 ou mais). Zonas com menos de ${min} lançamentos ficam ${mode.viewer ? 'escuras' : 'apagadas'}, sem comparação. Toca numa zona para ver os números.</p></div></div></div>`;
+      <p class="legend">Cada zona tem a percentagem e os lançamentos (marcados/tentados). A cor compara os pontos por lançamento na zona com ${compare}: cinzento é quase igual (menos de 0,05 de diferença); cada tom a mais de vermelho ou azul é uma diferença maior (0,05, 0,15 e 0,30 ou mais). Zonas com menos de ${min} lançamentos ficam apagadas, sem comparação. Toca numa zona para ver os números.</p></div></div></div>`;
 }
 
 function teamZonesCard(an) {
@@ -438,7 +438,7 @@ function pairsCard(an) {
   return `<div class="card"><h2>Duplas</h2><div class="shotlayout">${pairMatrix('pairs', ids, an.pairs, { ref, min: MIN })}
     <div>${swatches('Pior', 'Melhor', ZCOLORS)}${sum}
     <p class="legend">Cada quadrado é um par de jogadoras (os números da linha e da coluna) com o saldo da equipa por 100 posses quando as duas estão em campo ao mesmo tempo.
-      A cor compara com a média da equipa (${s1(ref)} por 100 posses): laranja melhor, azul pior, cinzento quase igual. Quadrados ${mode.viewer ? 'escuros' : 'apagados'}: menos de ${MIN} posses juntas, sem comparação.
+      A cor compara com a média da equipa (${s1(ref)} por 100 posses): laranja melhor, azul pior, cinzento quase igual. Quadrados apagados: menos de ${MIN} posses juntas, sem comparação.
       Quadrados vazios: nunca jogaram juntas. Toca num quadrado para ver os números. Com poucas posses, o saldo muda muito de jogo para jogo.</p></div></div></div>`;
 }
 

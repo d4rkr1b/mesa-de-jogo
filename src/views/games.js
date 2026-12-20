@@ -1,13 +1,12 @@
 import { db, P, UI, app, save, activeR, surname, replaceAll, TEAMS, inTeam, mode } from '../state.js';
-import { $, esc, uid, toast, fmtDate, today, pct, qLabel, confirmTap, isConfirming } from '../util.js';
-import { stats, isBox, boxPts, efg, ts } from '../stats.js';
+import { $, esc, uid, toast, today, qLabel, confirmTap } from '../util.js';
+import { isBox, boxPts } from '../stats.js';
 import { sampleRoster, sampleGames } from '../sample.js';
 import { startEmpty } from './athletes.js';
 import * as sync from '../sync.js';
 import { seasonPage } from './season.js';
 
 const COMPS = TEAMS;
-const scoreOf = g => { const st = stats(g); return { us: st.team.pts, them: st.opp, st }; };
 
 /* Boletim: o que vem na folha oficial quando não há vídeo. */
 const BOX = [['p2', '2PT', 'lançamentos de 2 marcados'], ['p3', '3PT', 'triplos marcados'], ['ftm', 'LL marc.', 'lances livres marcados'], ['fta', 'LL tent.', 'lances livres tentados'], ['pf', 'FP', 'faltas pessoais'], ['pm', '+/−', '+/−']];
@@ -18,7 +17,7 @@ const blankParts = () => [0, 1, 2, 3].map(() => ({ us: '', them: '' }));
 export function render() {
   if (!db.meta.started) { $('v-games').innerHTML = sync.configured ? loading() : welcome(); return; }
   const G = UI.games;
-  $('v-games').innerHTML = (G.creating ? gameForm() : '') + (mode.viewer ? season() + list() : seasonPage());
+  $('v-games').innerHTML = (G.creating ? gameForm() : '') + seasonPage();
   if (G.creating && G.draft.kind === 'boletim') refreshBox();
 }
 
@@ -167,65 +166,6 @@ function saveBox() {
   return true;
 }
 
-function season() {
-  const G = UI.games;
-  const gs = db.games.filter(g => G.filter === 'Todos' || g.comp === G.filter);
-  const fin = gs.filter(g => g.status === 'final').map(g => ({ g, ...scoreOf(g) }));
-  // jogos de boletim contam para o resultado e os pontos; lançamentos e perdas só com registo ao vivo
-  const full = fin.filter(x => !isBox(x.g)), n = fin.length || 1, nf = full.length;
-  const w = fin.filter(x => x.us > x.them).length, l = fin.filter(x => x.us < x.them).length;
-  const sum = (arr, k) => arr.reduce((s, x) => s + x.st.team[k], 0);
-  const shoot = { pts: sum(full, 'pts'), fgm: sum(full, 'fgm'), fga: sum(full, 'fga'), tpm: sum(full, 'tpm'), tpa: sum(full, 'tpa'), fta: sum(full, 'fta') };
-  const against = fin.reduce((s, x) => s + x.them, 0);
-  const base = nf < fin.length ? ` · ${nf} ${nf === 1 ? 'jogo' : 'jogos'} com registo` : '';
-  // 2.ª oportunidade sofrida: só os jogos em que se registaram os ressaltos ofensivos do adversário
-  const tracked = full.filter(x => x.st.oppReb), nt = tracked.length;
-  const scUs = full.reduce((s, x) => s + x.st.sc.us, 0), scThem = tracked.reduce((s, x) => s + x.st.sc.them, 0);
-  const baseT = nt < fin.length ? ` · ${nt} ${nt === 1 ? 'jogo' : 'jogos'} com RO do adversário` : '';
-  const scorers = {};
-  fin.forEach(x => Object.entries(x.st.pl).forEach(([id, s]) => { if (s.pts) scorers[id] = (scorers[id] || 0) + s.pts; }));
-  const top = Object.entries(scorers).filter(([id]) => P[id]).sort((a, b) => b[1] - a[1])[0];
-  return `<div class="card">
-    <div class="rowline"><h2>Época</h2>
-      <span class="btnrow"><span class="seg">${['Todos', ...COMPS].map(c => `<button data-g="filter" data-v="${c}" aria-pressed="${G.filter === c}">${c}</button>`).join('')}</span>
-      ${G.creating || mode.viewer ? '' : '<button class="btn-sm go" data-g="new">+ Novo jogo</button>'}</span></div>
-    ${fin.length ? `<div class="tiles">
-      <div class="tile"><div class="v">${w}–${l}</div><div class="k">Vitórias–derrotas (${fin.length} jogos)</div></div>
-      <div class="tile"><div class="v">${(sum(fin, 'pts') / n).toFixed(1)}</div><div class="k">Pontos marcados por jogo</div></div>
-      <div class="tile"><div class="v">${(against / n).toFixed(1)}</div><div class="k">Pontos sofridos por jogo</div></div>
-      <div class="tile"><div class="v">${efg(shoot)}</div><div class="k">eFG% · TS% ${ts(shoot)}${base}</div></div>
-      <div class="tile"><div class="v">${pct(shoot.tpm, shoot.tpa)}</div><div class="k">Triplos (${shoot.tpm}/${shoot.tpa})${base}</div></div>
-      <div class="tile"><div class="v">${nf ? (sum(full, 'tov') / nf).toFixed(1) : '–'}</div><div class="k">Perdas de bola por jogo${base}</div></div>
-      <div class="tile"><div class="v">${nf ? (scUs / nf).toFixed(1) : '–'}</div><div class="k">Pontos de 2.ª oportunidade por jogo${base}</div></div>
-      ${nt ? `<div class="tile"><div class="v">${(scThem / nt).toFixed(1)}</div><div class="k">Pontos de 2.ª oportunidade sofridos por jogo${baseT}</div></div>` : ''}
-      ${top ? `<div class="tile"><div class="v">${(top[1] / n).toFixed(1)}</div><div class="k">Melhor marcadora: #${P[top[0]].num} ${esc(surname(P[top[0]]))}</div></div>` : ''}
-    </div>` : '<p class="hint">As médias da época aparecem quando terminares o primeiro jogo.</p>'}
-  </div>`;
-}
-
-function list() {
-  const G = UI.games;
-  const gs = db.games.filter(g => G.filter === 'Todos' || g.comp === G.filter).slice().sort((a, b) => b.date.localeCompare(a.date));
-  const rows = gs.map(g => {
-    const { us, them } = scoreOf(g), fin = g.status === 'final', key = 'delgame:' + g.id;
-    const res = fin ? `<span class="wl ${us > them ? 'w' : us < them ? 'l' : ''}">${us > them ? 'V' : us < them ? 'D' : 'E'}</span>` : '';
-    return `<tr class="click ${g.id === db.meta.currentGameId ? 'on' : ''}" data-g="open" data-v="${g.id}">
-      <td>${fmtDate(g.date)}</td>
-      <td style="text-align:left"><b>${esc(g.opponent)}</b> <span class="hint">${g.home ? 'casa' : 'fora'}</span></td>
-      <td>${esc(g.comp)}</td>
-      <td>${res}<span class="result">${us}–${them}</span></td>
-      <td>${isBox(g) ? '<span class="pill">Boletim</span>' : fin ? '<span class="pill">Terminado</span>' : '<span class="pill warn">A decorrer</span>'}</td>
-      ${mode.viewer ? '' : `<td><button class="btn-ghost ${isConfirming(key) ? 'confirm' : ''}" data-g="delete" data-v="${g.id}">${isConfirming(key) ? 'Apagar?' : '×'}</button></td>`}
-    </tr>`;
-  }).join('');
-  return `<div class="card"><h2>Jogos</h2><div class="tablewrap"><table>
-    <thead><tr><th>Data</th><th style="text-align:left">Adversário</th><th>Comp.</th><th>Resultado</th><th>Estado</th>${mode.viewer ? '' : '<th></th>'}</tr></thead>
-    <tbody>${rows || `<tr><td colspan="6">${mode.viewer ? 'Ainda sem jogos.' : 'Ainda sem jogos. Toca em "+ Novo jogo" para começar.'}</td></tr>`}</tbody></table></div>
-    <p class="legend">${mode.viewer
-      ? 'Toca num jogo para ver a Ficha de jogo. Os jogos a decorrer vão-se atualizando sozinhos enquanto a app está aberta.'
-      : 'Toca num jogo para o abrir. Os jogos a decorrer abrem no Registo; os terminados e os de boletim, na Ficha de jogo.'}</p></div>`;
-}
-
 function openGame(id) {
   const g = db.games.find(x => x.id === id); if (!g) return;
   db.meta.currentGameId = id; save('meta');
@@ -238,8 +178,8 @@ export function init() {
   vg.addEventListener('click', e => {
     const b = e.target.closest('[data-g]'); if (!b) return;
     const G = UI.games, a = b.dataset.g, v = b.dataset.v;
-    // a conta de consulta só abre e filtra jogos
-    if (mode.viewer && a !== 'open' && a !== 'filter' && a !== 'logout') return;
+    // a conta de consulta só filtra e abre jogos e fichas
+    if (mode.viewer && !['open', 'filter', 'atleta', 'logout'].includes(a)) return;
     if (a === 'logout') { sync.logout().then(err => { if (err) toast(err); app.render(); }); return; }
     if (a === 'start-empty') { startEmpty(); UI.view = 'atl'; toast('Começa por adicionar as atletas do plantel'); }
     else if (a === 'start-sample') {

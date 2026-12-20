@@ -1,9 +1,10 @@
-import { db, P, UI, TEAMS, surname } from '../state.js';
+import { db, P, UI, TEAMS, surname, mode } from '../state.js';
 import { esc, fmtDate, pct, qLabel, isConfirming } from '../util.js';
 import { stats, isBox, efg, ts } from '../stats.js';
 
-/* Página Jogos da conta admin: o último jogo em grande, a forma da época e a lista de jogos,
-   cada um com o desenho do seu marcador (na cor da equipa quando vamos à frente, na do adversário quando vamos atrás). */
+/* Página Jogos: o último jogo em grande, a forma da época e a lista de jogos,
+   cada um com o desenho do seu marcador (na cor da equipa quando vamos à frente, na do adversário quando vamos atrás).
+   Na conta de consulta não há botões para criar, continuar ou apagar jogos. */
 
 const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const gamesTxt = n => `${n} ${n === 1 ? 'jogo' : 'jogos'}`;
@@ -85,7 +86,7 @@ function hero(x) {
     </div>
     <div class="under">
       <div class="meta"><span class="res ${live ? 'now' : us > them ? 'w' : us < them ? 'l' : ''}">${res}</span><span>${fmtDate(g.date)} · ${g.home ? 'em casa' : 'fora'}</span>
-        <button class="btn-sm ${live ? 'go' : ''}" data-g="open" data-v="${g.id}">${live ? 'Continuar' : 'Abrir ficha'}</button></div>
+        <button class="btn-sm ${live ? 'go' : ''}" data-g="open" data-v="${g.id}">${live && !mode.viewer ? 'Continuar' : 'Abrir ficha'}</button></div>
       ${f ? `<div class="hflow">${flowSvg(f, max, 'big')}<div class="qx">${Array.from({ length: f.qs }, (_, i) => `<span style="flex:${i < 4 ? 1 : .5}">${qLabel(i + 1)}</span>`).join('')}</div></div>` : ''}
       ${facts.length ? `<dl class="facts">${facts.map(([k, v, s]) => `<div><dt>${k}</dt><dd>${v}${s ? ` <small>${s}</small>` : ''}</dd></div>`).join('')}</dl>` : ''}
     </div></section>`;
@@ -147,7 +148,7 @@ function gameRows(rows) {
         <span class="gn"><b>${esc(g.opponent)}</b><small>${fin ? '' : '<em>a decorrer</em> · '}${esc(g.comp)} · ${g.home ? 'casa' : 'fora'}${isBox(g) ? ' · boletim' : ''}</small></span>
         <span class="gs">${f ? flowSvg(f, max) : ''}</span>
         <span class="gr"><b class="${us >= them ? 'win' : ''}">${us}</b><i>–</i><b class="${them > us ? 'win' : ''}">${them}</b></span></button>
-      <button class="gx ${isConfirming(key) ? 'confirm' : ''}" data-g="delete" data-v="${g.id}" aria-label="Apagar o jogo contra ${esc(g.opponent)}">${isConfirming(key) ? 'Apagar?' : '×'}</button></div>`;
+      ${mode.viewer ? '' : `<button class="gx ${isConfirming(key) ? 'confirm' : ''}" data-g="delete" data-v="${g.id}" aria-label="Apagar o jogo contra ${esc(g.opponent)}">${isConfirming(key) ? 'Apagar?' : '×'}</button>`}</div>`;
   }).join('');
 }
 
@@ -157,9 +158,9 @@ export function seasonPage() {
     .sort((a, b) => b.g.date.localeCompare(a.g.date) || (a.g.status === 'final') - (b.g.status === 'final'));
   const fin = rows.filter(x => x.g.status === 'final').reverse();
   const head = `<div class="pagehead"><h1>Jogos</h1><span class="seg">${['Todos', ...TEAMS].map(c => `<button data-g="filter" data-v="${c}" aria-pressed="${G.filter === c}">${c}</button>`).join('')}</span>
-    ${G.creating ? '' : '<button class="btn-sm go new" data-g="new">+ Novo jogo</button>'}</div>`;
-  if (!rows.length) return head + `<div class="card"><h2>Ainda sem jogos${G.filter === 'Todos' ? '' : ' dos ' + esc(G.filter)}</h2><p class="hint">Cria o primeiro em “+ Novo jogo”: ao vivo, ou só com o boletim.</p></div>`;
+    ${G.creating || mode.viewer ? '' : '<button class="btn-sm go new" data-g="new">+ Novo jogo</button>'}</div>`;
+  if (!rows.length) return head + `<div class="card"><h2>Ainda sem jogos${G.filter === 'Todos' ? '' : ' dos ' + esc(G.filter)}</h2><p class="hint">${mode.viewer ? 'Aparecem aqui assim que forem registados.' : 'Cria o primeiro em “+ Novo jogo”: ao vivo, ou só com o boletim.'}</p></div>`;
   return head + hero(rows[0])
     + (fin.length ? `<div class="trio">${formCard(fin)}${averagesCard(fin)}${scorerCard(fin)}</div>` : '')
-    + `<div class="card glist"><div class="rowline"><h2>Todos os jogos</h2><span class="hint">O desenho é a diferença no marcador: para cima vamos à frente, para baixo vamos atrás.</span></div>${gameRows(rows)}</div>`;
+    + `<div class="card glist"><div class="rowline"><h2>Todos os jogos</h2><span class="hint">O desenho é a diferença no marcador: para cima vamos à frente, para baixo vamos atrás.</span></div>${gameRows(rows)}${mode.viewer && fin.length < rows.length ? '<p class="hint">Os jogos a decorrer vão-se atualizando sozinhos enquanto a app está aberta.</p>' : ''}</div>`;
 }

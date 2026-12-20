@@ -70,8 +70,10 @@ Funciona sem internet e instala-se no ecrã principal do iPad. Os dados ficam gu
 
 A app abre na página de entrada: só se vê depois de entrar com uma conta do Supabase. Os dados ficam na nuvem e iguais em todos os dispositivos, e também no dispositivo, para funcionar sem internet no pavilhão. Ao **terminar a sessão** (**Atletas → Conta e dados**), o que falta vai para a nuvem e os dados saem do dispositivo; sem internet e com alterações por enviar, a app não deixa sair. Se outra conta entrar no mesmo dispositivo, começa do zero e nunca recebe os dados da anterior. Há dois tipos de conta:
 
-- **Conta admin** (a tua): faz tudo, como até aqui. Tem um design próprio, com tema claro e escuro: troca-se no botão do sol ou da lua, na barra de cima, e a escolha fica guardada no dispositivo.
+- **Conta admin** (a tua): faz tudo, como até aqui.
 - **Conta das jogadoras**: uma conta geral, só de consulta, para as atletas e treinadores. Vê os jogos (também os que estão a decorrer, que se vão atualizando sozinhos), a Análise, as fichas de jogo e os relatórios em PDF, de todas as equipas. Não altera nada: não há botões para isso, e as regras do Supabase recusam qualquer gravação, mesmo fora da app. As **notas**, o **estado físico** e a **data de nascimento** das fichas nunca saem da conta admin (a conta das jogadoras recebe só a idade). Ao terminar a sessão, a cópia dos dados sai do dispositivo.
+
+As duas contas têm um tema claro e um escuro: troca-se no botão do sol ou da lua, na barra de cima, e a escolha fica guardada no dispositivo.
 
 Para criar a conta das jogadoras (uma vez):
 
@@ -121,6 +123,6 @@ O `.github/workflows/deploy.yml` publica também no GitHub Pages enquanto existi
 - `src/sample.js`: dados de exemplo
 - `src/sync.js`: sincronização com o Supabase, conta admin e conta de consulta
 - `supabase/schema.sql`, `supabase/consulta.sql`, `supabase/acessos.sql`: tabela dos dados, regras de acesso da conta das jogadoras e registo de quem a usa
-- `src/styles.css`: aspeto base, da página de entrada e da conta das jogadoras; `src/admin.css`: design e temas da conta admin
-- `src/views/`: `login` (página de entrada), `charts` (gráfico jogo a jogo, fluxo do marcador, barras com e sem, mapa de lançamentos, zonas quentes e frias, duplas, rede de assistências, eficiência e volume e pontos por posse da transição), `games` (época e jogos), `season` (página Jogos da conta admin), `live` (registo), `reports` (ficha, lançamentos, quintetos), `analysis` (análise de equipa e das jogadoras), `athletes` (plantel por equipas, fichas, contas, cópias)
+- `src/styles.css`: aspeto base e página de entrada; `src/tema.css`: design da app depois de entrar, com os temas claro e escuro
+- `src/views/`: `login` (página de entrada), `charts` (gráfico jogo a jogo, fluxo do marcador, barras com e sem, mapa de lançamentos, zonas quentes e frias, duplas, rede de assistências, eficiência e volume e pontos por posse da transição), `games` (época e jogos), `season` (página Jogos), `live` (registo), `reports` (ficha, lançamentos, quintetos), `analysis` (análise de equipa e das jogadoras), `athletes` (plantel por equipas, fichas, contas, cópias)
 - `prototipo.html`: o protótipo original, para referência

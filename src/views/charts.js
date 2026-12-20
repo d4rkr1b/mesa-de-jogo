@@ -5,7 +5,7 @@ import { ZONES, FINE, RA, TAN, BX, BY, courtLines, mark, fineZone, finePts } fro
 
 /* Gráficos e mapa de lançamentos partilhados pela Análise e pela ficha da atleta. */
 
-// cores dos gráficos (validadas para daltonismo sobre o fundo escuro): nós a laranja, o adversário a azul (na conta admin, as de admin.css)
+// cores dos gráficos: as de src/tema.css, validadas para daltonismo nos dois temas
 export const C_US = 'var(--us)', C_THEM = 'var(--them)';
 const games = n => `${n} ${n === 1 ? 'jogo' : 'jogos'}`;
 const tile = (v, k) => `<div class="tile"><div class="v">${v}</div><div class="k">${k}</div></div>`;
@@ -135,7 +135,7 @@ export function shotsCard(shots, n, title, { marks = shots, controls = '' } = {}
 }
 
 /* ---------- Fluxo do marcador de um jogo ----------
-   A diferença no marcador ao longo do jogo: acima de zero estamos à frente (laranja), abaixo estamos atrás (azul).
+   A diferença no marcador ao longo do jogo: acima de zero estamos à frente, abaixo estamos atrás.
    Cada período ocupa o seu tempo (10 minutos; prolongamentos 5). Nos períodos em que o relógio da app correu,
    cada ponto fica no seu minuto; nos outros, os pontos ficam espalhados pela ordem em que foram registados.
    Marca o maior parcial a favor e o maior contra (pelo menos 6–0). */
@@ -258,8 +258,8 @@ export function diffBars(id, rows, { host = 'v-ana', width = null } = {}) {
 
 /* ---------- Zonas quentes e frias ----------
    O campo dividido nas zonas finas, cada uma pintada pela diferença entre os pontos por lançamento lá e a referência
-   (ref: um número igual para todas as zonas, ou uma tabela por zona). Cinzento: perto do mesmo; azul: abaixo; laranja (vermelho na conta admin): acima.
-   Zonas com menos de min lançamentos ficam escuras e de fora da comparação. */
+   (ref: um número igual para todas as zonas, ou uma tabela por zona). Cinzento: perto do mesmo; azul: abaixo; vermelho: acima.
+   Zonas com menos de min lançamentos ficam apagadas e de fora da comparação. */
 export const ZCOLORS = [0, 1, 2, 3, 4, 5, 6].map(i => `var(--z${i})`), HEAT = ZCOLORS.map(c => c.replace('z', 'h'));
 const ZFEW = 'var(--zfew)';
 const zlevel = d => { const a = Math.abs(d), s = a < .05 ? 0 : a < .15 ? 1 : a < .3 ? 2 : 3; return 3 + Math.sign(d) * s; };
@@ -315,7 +315,7 @@ export function zoneMap(id, shots, { ref, refName, min = 5 }) {
 /* ---------- Duplas ----------
    Um quadro com uma célula por par de jogadoras (só metade, porque o par A–B é o mesmo que B–A).
    A célula tem o saldo da equipa por 100 posses com as duas em campo; a cor compara-o com a média da equipa
-   (laranja melhor, azul pior, cinzento quase igual). Pares com menos de min posses juntas ficam escuros, sem número. */
+   (laranja melhor, azul pior, cinzento quase igual). Pares com menos de min posses juntas ficam apagados, sem número. */
 const pLevel = d => { const a = Math.abs(d), s = a < 5 ? 0 : a < 15 ? 1 : a < 30 ? 2 : 3; return 3 + Math.sign(d) * s; };
 const darkInk = lv => lv === 0 || lv === 6;
 const s1t = v => (v >= .5 ? '+' : v <= -.5 ? '−' : '') + Math.abs(Math.round(v));

@@ -7,7 +7,7 @@ import '@fontsource/barlow-condensed/700.css';
 import '@fontsource/barlow-condensed/800-italic.css';
 import '@fontsource/barlow-condensed/900-italic.css';
 import './styles.css';
-import './admin.css';
+import './tema.css';
 
 import { db, UI, app, save, load, game, mode } from './state.js';
 import { $, esc, toast, fmtClock, confirmTap, isConfirming } from './util.js';
@@ -23,11 +23,10 @@ import * as sync from './sync.js';
 
 const SYNC_LABEL = { signedout: 'Sem sincronização', syncing: 'A sincronizar…', ok: 'Sincronizado', offline: 'Sem internet', error: 'Erro a sincronizar' };
 function renderSyncChip(s) {
-  [$('syncChip'), $('syncChip2')].forEach(chip => {
-    chip.hidden = s.state === 'off' || !db.meta.started;
-    chip.className = 'syncchip ' + s.state;
-    chip.innerHTML = `<i></i><span>${mode.viewer ? 'Só consulta · ' : ''}${SYNC_LABEL[s.state] || ''}</span>`;
-  });
+  const chip = $('syncChip');
+  chip.hidden = s.state === 'off' || !db.meta.started;
+  chip.className = 'syncchip ' + s.state;
+  chip.innerHTML = `<i></i><span>${mode.viewer ? 'Só consulta · ' : ''}${SYNC_LABEL[s.state] || ''}</span>`;
 }
 
 const GAME_VIEWS = ['live', 'box', 'shots', 'lineups'];
@@ -41,13 +40,13 @@ function pips(n) {
   return h;
 }
 
-/* O design novo é só da conta admin: a classe `admin` no body liga o src/admin.css e a barra de cima.
+/* Depois de entrar, nas duas contas, a classe `tema` no body liga o src/tema.css e a barra de cima; a página de entrada fica sem ela.
    O tema, claro ou escuro, fica guardado neste dispositivo. */
 const themeColor = document.querySelector('meta[name="theme-color"]'), THEME = themeColor.content;
 let dark = false;
 try { dark = localStorage.getItem('tema') === 'escuro'; } catch { /* sem armazenamento: fica o claro */ }
-function setAdminLook(on) {
-  document.body.classList.toggle('admin', on);
+function setLook(on) {
+  document.body.classList.toggle('tema', on);
   document.body.classList.toggle('escuro', on && dark);
   const label = `Mudar para o tema ${dark ? 'claro' : 'escuro'}`;
   $('themeBtn').title = label; $('themeBtn').setAttribute('aria-label', label);
@@ -63,7 +62,7 @@ function renderTopbar(g, st) {
   const pill = $('openPill'), live = g && g.status !== 'final';
   pill.hidden = !g || inGame;
   if (g) { pill.dataset.view = live ? 'live' : 'box'; pill.className = 'openpill' + (live ? ' now' : ''); pill.innerHTML = `<i></i><span>${esc(g.opponent)}</span><b>${st.team.pts}–${st.opp}</b>`; }
-  $('sampleChip2').hidden = !db.meta.sample;
+  $('sampleChip').hidden = !db.meta.sample;
   $('tabs').hidden = !db.meta.started || !inGame;
 }
 
@@ -87,11 +86,9 @@ function renderHeader(g, st) {
     t.setAttribute('aria-selected', t.dataset.view === UI.view);
     if (GAME_VIEWS.includes(t.dataset.view)) t.hidden = !g || (box && NO_BOX_VIEWS.includes(t.dataset.view)) || (mode.viewer && t.dataset.view === 'live');
   });
-  $('sampleChip').hidden = !db.meta.sample;
   renderSyncChip(sync.status);
-  $('tabs').hidden = !db.meta.started;
-  setAdminLook(!mode.viewer);
-  if (!mode.viewer) renderTopbar(g, st);
+  setLook(true);
+  renderTopbar(g, st);
   const gc = $('gameChip');
   if (g && GAME_VIEWS.includes(UI.view)) {
     const fin = g.status === 'final';
@@ -109,7 +106,7 @@ function renderHeader(g, st) {
 /* Sem sessão (com a sincronização configurada): só a página de entrada. */
 const gated = () => !sync.status.ready || !sync.signedIn();
 function renderGate() {
-  setAdminLook(false);
+  setLook(false);
   $('tabs').hidden = true;
   document.querySelector('.board').hidden = true;
   VIEWS.forEach(v => { $('v-' + v).hidden = true; });
@@ -158,11 +155,11 @@ function initShell() {
     g.q = +b.dataset.q; g.clock = g.q > 4 ? 300 : 600; UI.running = false; save('games'); render();
   });
   $('clock').addEventListener('click', () => { if (game() && !mode.viewer) { UI.running = !UI.running; render(); } });
-  [$('syncChip'), $('syncChip2')].forEach(c => c.addEventListener('click', () => { UI.view = 'atl'; UI.atl.sub = 'dados'; render(); }));
+  $('syncChip').addEventListener('click', () => { UI.view = 'atl'; UI.atl.sub = 'dados'; render(); });
   $('themeBtn').addEventListener('click', () => {
     dark = !dark;
     try { localStorage.setItem('tema', dark ? 'escuro' : 'claro'); } catch { /* vale só até fechar a app */ }
-    setAdminLook(true);
+    setLook(true);
   });
   $('topbar').addEventListener('click', e => {
     const t = e.target.closest('[data-view]'); if (!t) return;

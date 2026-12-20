@@ -1,9 +1,10 @@
-/* Design da conta admin, com dois temas: claro (body.admin) e escuro (body.admin.escuro), trocados no botão da barra de cima.
+/* Design da app depois de entrar, nas duas contas, com dois temas: claro (body.tema) e escuro (body.tema.escuro),
+   trocados no botão da barra de cima.
    --us, o azul do clube, é sempre a nossa equipa; --them é sempre o adversário: preto no tema claro, laranja no escuro.
    O verde e o vermelho ficam para cesto/falha e vitória/derrota; --hi é o azul dos destaques.
    --h0 a --h6 é a escala das zonas (frias a azul, quentes a vermelho) e --z0 a --z6 a das duplas.
-   Tudo aqui depende de body.admin, por isso a página de entrada e a conta das jogadoras não mudam. */
-body.admin{
+   Tudo aqui depende de body.tema, por isso a página de entrada não muda. */
+body.tema{
   color-scheme:light;
   --ground:#E3EBF9; --panel:#FFFFFF; --raise:#ECF2FC; --raise2:#D6E2F8; --line:#D3DEF2;
   --ink:#0B1B3F; --mute:#4C5C86; --faint:#66759C;
@@ -11,10 +12,10 @@ body.admin{
   --hi:#1D56C9; --ball:#F0781F; --warn:#A85300; --accent:var(--hi); --accent-ink:var(--on-us); --made:#08824A; --miss:#CF3535;
   --us-lines:rgba(255,255,255,.3); --them-lines:rgba(255,255,255,.22); --strip:var(--us); --halo:rgba(255,255,255,.75); --cell:var(--ink);
   --floor:#EAF0FC; --paint:#CDDCF8; --court-line:rgba(29,86,201,.75);
-  --zfew:#F3F6FC; --z1:#8BB6F0; --z2:#BDD4F5; --z3:#D5D9E1; --z4:#F3D7B8; --z5:#EEB06E;
+  --zfew:#F3F6FC; --z0:#4F93EA; --z1:#8BB6F0; --z2:#BDD4F5; --z3:#D5D9E1; --z4:#F3D7B8; --z5:#EEB06E; --z6:#E8892C;
   --h0:#4C8FEA; --h1:#8BB6F0; --h2:#BDD4F5; --h3:#D5D9E1; --h4:#F6CBC7; --h5:#EE9590; --h6:#E5504D;
 }
-body.admin.escuro{
+body.tema.escuro{
   color-scheme:dark;
   --ground:#0A0F1B; --panel:#141C2E; --raise:#1E2940; --raise2:#2B3957; --line:#2A3650;
   --ink:#F3F6FF; --mute:#A7B3CE; --faint:#8592B0;
@@ -25,23 +26,23 @@ body.admin.escuro{
   --zfew:#1A2338; --z1:#4A77B3; --z2:#445E82; --z3:#414A5C; --z4:#795C48; --z5:#AE7241;
   --h0:#4F93EA; --h1:#4A77B3; --h2:#445E82; --h3:#414A5C; --h4:#7C4A55; --h5:#B24C51;
 }
-.admin input[type=date]{color-scheme:inherit}
+.tema input[type=date]{color-scheme:inherit}
 /* no iPhone, com a app instalada, as horas e a bateria são brancas: precisam de fundo escuro */
-.admin::before{content:"";position:fixed;inset:0 0 auto;z-index:30;height:env(safe-area-inset-top,0px);background:var(--strip)}
-.admin ::selection{background:var(--us);color:var(--on-us)}
-.admin *{scrollbar-width:thin;scrollbar-color:var(--raise2) transparent}
-.admin .app{gap:14px;padding-top:calc(12px + env(safe-area-inset-top,0px));padding-left:calc(20px + env(safe-area-inset-left,0px));padding-right:calc(20px + env(safe-area-inset-right,0px))}
-.admin .view{gap:14px}
-.admin h1,.admin h2{font-weight:800;font-style:italic;letter-spacing:0;text-wrap:balance}
-.admin h1{font-family:var(--display);font-weight:900;font-size:52px;line-height:.9;margin:0}
-.admin h2{font-size:27px;line-height:1.05}
+.tema::before{content:"";position:fixed;inset:0 0 auto;z-index:30;height:env(safe-area-inset-top,0px);background:var(--strip)}
+.tema ::selection{background:var(--us);color:var(--on-us)}
+.tema *{scrollbar-width:thin;scrollbar-color:var(--raise2) transparent}
+.tema .app{gap:14px;padding-top:calc(12px + env(safe-area-inset-top,0px));padding-left:calc(20px + env(safe-area-inset-left,0px));padding-right:calc(20px + env(safe-area-inset-right,0px))}
+.tema .view{gap:14px}
+.tema h1,.tema h2{font-weight:800;font-style:italic;letter-spacing:0;text-wrap:balance}
+.tema h1{font-family:var(--display);font-weight:900;font-size:52px;line-height:.9;margin:0}
+.tema h2{font-size:27px;line-height:1.05}
 
 /* ---------- Barra de cima ---------- */
 .topbar{display:flex;align-items:center;gap:8px 22px;min-height:40px}
 .topbar .brand{display:flex;align-items:center;gap:9px;font-family:var(--display);font-weight:900;font-style:italic;font-size:24px;line-height:1;white-space:nowrap}
 .topbar .brand svg{width:28px;height:28px}
 .topbar .brand circle{fill:var(--ball)}
-.admin .hoop{stroke:var(--ball)}
+.tema .hoop{stroke:var(--ball)}
 .topbar .brand path{fill:none;stroke:var(--ground);stroke-width:2}
 .mainnav{display:flex;gap:4px;margin-right:auto}
 .mainnav button{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:6px;font-family:var(--display);font-weight:700;font-size:20px;color:var(--mute)}
@@ -56,39 +57,38 @@ body.admin.escuro{
 .themebtn{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:6px;background:var(--raise);color:var(--ink)}
 .themebtn:hover{background:var(--raise2)}
 .themebtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.admin:not(.escuro) .themebtn .sun,.escuro .themebtn .moon{display:none}
-.admin .syncchip{border:0;padding:4px 0;font-size:13px}
-.admin #tabs [data-view=games],.admin #tabs [data-view=ana],.admin #tabs [data-view=atl],.admin #tabs .sep,.admin #tabs .syncchip,.admin #tabs .chip-sample{display:none}
+.tema:not(.escuro) .themebtn .sun,.escuro .themebtn .moon{display:none}
+.tema .syncchip{border:0;padding:4px 0;font-size:13px}
 
 /* ---------- Botões, separadores e cartões ---------- */
-.admin .card,.admin .col{border:0;border-radius:8px}
-.admin .tile,.admin .lead{border-radius:6px}
-.admin .btn-sm{border-radius:6px;min-height:36px;padding:6px 14px}
-.admin .btn-sm:hover{background:var(--raise2)}
-.admin .btn-sm.go{background:var(--us);color:var(--on-us);font-weight:700}
-.admin .btn-sm.go:hover{filter:brightness(.92)}
-.admin .pill.warn{background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn)}
-.admin .insights li.warn::before,.admin .syncchip.syncing i{background:var(--warn)} .admin .bxwarn{color:var(--warn)}
-.admin .btn-ghost{border-radius:6px}
-.admin .seg{border-radius:6px;background:var(--raise)}
-.admin .view>.rowline .seg{background:var(--panel)}
-.admin .seg button{font-weight:700;border-radius:5px;min-height:30px}
-.admin .anatabs{gap:0 4px;border-top:1px solid var(--line);padding-top:6px}
-.admin .anatabs button{background:none;border-radius:0;font-weight:700;font-size:18px;padding:9px 12px;color:var(--mute)}
-.admin .anatabs button:hover{color:var(--ink)}
-.admin .anatabs button[aria-pressed="true"]{color:var(--ink);background:linear-gradient(var(--hi),var(--hi)) 0 100%/100% 4px no-repeat}
-.admin .tile .v{font-weight:800;font-style:italic;font-size:38px}
-.admin .tile .k{color:var(--mute)}
-.admin .tabs .tab{font-weight:700;font-size:18px;letter-spacing:0;text-transform:none;border-radius:0;padding:7px 12px}
-.admin .tabs .tab[aria-selected="true"]{background:linear-gradient(var(--hi),var(--hi)) 0 100%/100% 4px no-repeat}
+.tema .card,.tema .col{border:0;border-radius:8px}
+.tema .tile,.tema .lead{border-radius:6px}
+.tema .btn-sm{border-radius:6px;min-height:36px;padding:6px 14px}
+.tema .btn-sm:hover{background:var(--raise2)}
+.tema .btn-sm.go{background:var(--us);color:var(--on-us);font-weight:700}
+.tema .btn-sm.go:hover{filter:brightness(.92)}
+.tema .pill.warn{background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn)}
+.tema .insights li.warn::before,.tema .syncchip.syncing i{background:var(--warn)} .tema .bxwarn{color:var(--warn)}
+.tema .btn-ghost{border-radius:6px}
+.tema .seg{border-radius:6px;background:var(--raise)}
+.tema .view>.rowline .seg{background:var(--panel)}
+.tema .seg button{font-weight:700;border-radius:5px;min-height:30px}
+.tema .anatabs{gap:0 4px;border-top:1px solid var(--line);padding-top:6px}
+.tema .anatabs button{background:none;border-radius:0;font-weight:700;font-size:18px;padding:9px 12px;color:var(--mute)}
+.tema .anatabs button:hover{color:var(--ink)}
+.tema .anatabs button[aria-pressed="true"]{color:var(--ink);background:linear-gradient(var(--hi),var(--hi)) 0 100%/100% 4px no-repeat}
+.tema .tile .v{font-weight:800;font-style:italic;font-size:38px}
+.tema .tile .k{color:var(--mute)}
+.tema .tabs .tab{font-weight:700;font-size:18px;letter-spacing:0;text-transform:none;border-radius:0;padding:7px 12px}
+.tema .tabs .tab[aria-selected="true"]{background:linear-gradient(var(--hi),var(--hi)) 0 100%/100% 4px no-repeat}
 /* o adversário já está no marcador */
-.admin .board:not([hidden])~.tabs .gamechip>b{display:none}
-.admin .label,.admin .rgroup{font-size:14px;letter-spacing:.02em;text-transform:none;color:var(--mute);font-weight:600}
-.admin th{font-size:14px;letter-spacing:.02em}
-.admin .rgroup{font-family:var(--display)}
-.admin td .nn{font-weight:800;font-style:italic;font-size:18px;color:var(--hi)}
-.admin tr.tot td{border-top-color:var(--mute)}
-.admin .field input,.admin .field select,.admin .field textarea,.admin .bx,.admin select.pick{border-color:transparent;border-radius:6px}
+.tema .board:not([hidden])~.tabs .gamechip>b{display:none}
+.tema .label,.tema .rgroup{font-size:14px;letter-spacing:.02em;text-transform:none;color:var(--mute);font-weight:600}
+.tema th{font-size:14px;letter-spacing:.02em}
+.tema .rgroup{font-family:var(--display)}
+.tema td .nn{font-weight:800;font-style:italic;font-size:18px;color:var(--hi)}
+.tema tr.tot td{border-top-color:var(--mute)}
+.tema .field input,.tema .field select,.tema .field textarea,.tema .bx,.tema select.pick{border-color:transparent;border-radius:6px}
 
 /* ---------- Página Jogos ---------- */
 .pagehead{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
@@ -192,57 +192,57 @@ body.admin.escuro{
 .gx:hover{color:var(--miss)} .gx.confirm{width:auto;padding:0 12px;color:var(--miss);font-size:14px;font-weight:600}
 
 /* ---------- Jogo aberto: marcador, registo e campo ---------- */
-.admin .board{border:0;border-radius:8px;padding:0;gap:0;overflow:hidden;align-items:stretch;min-height:76px}
-.admin .board .team{padding:8px 24px}
-.admin .board .us{background:var(--us);color:var(--on-us);clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%)}
-.admin .board .them{background:var(--them);color:var(--on-them);clip-path:polygon(26px 0,100% 0,100% 100%,0 100%)}
-.admin .board .mid{justify-content:center;padding:6px 18px}
-.admin .board .score{font-weight:900;font-style:italic;font-size:68px;line-height:.85}
-.admin .board .tname{font-weight:800;font-style:italic;font-size:21px;line-height:1;letter-spacing:0;text-transform:none;color:inherit}
-.admin .board .tfouls{color:inherit;font-size:12px;letter-spacing:0;text-transform:none}
-.admin .board .pip{border-color:currentColor;border-width:1.5px}
-.admin .board .pip.on,.admin .board .pip.on.warn{background:currentColor;border-color:currentColor}
-.admin .board .bonus{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px}
-.admin .qsel button{font-weight:700}
-.admin .clock{font-weight:800}
-.admin .clock.run .dot{background:var(--made)}
-.admin .pl,.admin .arow{border-radius:6px;background:none}
-.admin .arow{padding:4px 8px}
-.admin .pl:hover,.admin .arow:hover{background:var(--raise)}
-.admin .pl .num,.admin .arow .num{width:40px;height:46px;padding-top:9px;font-weight:800;font-style:italic;font-size:23px;display:grid;place-items:center;background:var(--raise2);color:var(--ink);clip-path:polygon(20% 0,34% 0,40% 13%,60% 13%,66% 0,80% 0,83% 24%,100% 36%,100% 100%,0 100%,0 36%,17% 24%)}
-.admin .pl:not(.bench) .num,.admin .arow.on .num{background:var(--us);color:var(--on-us)}
-.admin .pl.sel,.admin .arow.on{background:var(--raise);border-color:var(--hi)}
-.admin .pl .pts{font-weight:800;font-style:italic;font-size:24px}
-.admin .act{border-radius:6px}
-.admin .act b{font-weight:800;font-size:21px}
-.admin .act.ok{background:color-mix(in srgb,var(--made) 16%,transparent)} .admin .act.ko{background:color-mix(in srgb,var(--miss) 15%,transparent)}
-.admin .opp .act{background:var(--them)} .admin .opp .act b{color:var(--on-them)} .admin .opp .act small{color:var(--on-them);opacity:.8} .admin .opp .act:hover{filter:brightness(1.4)} .admin .act:hover{filter:brightness(.95)}
-.admin .act small{color:var(--mute)}
-.admin .chip{border-radius:6px} .admin .chip b{font-weight:800;font-style:italic;font-size:22px}
-.admin .chip:hover{background:var(--raise2)} .admin .chip[aria-pressed="true"]{background:var(--us)}
-.admin .big{border-radius:6px;font-weight:900;font-style:italic;font-size:30px}
-.admin .who .n{font-weight:900;font-style:italic;font-size:34px}
-.admin .old{opacity:.45}
-.admin .log .ln2{font-weight:800;font-style:italic;font-size:18px;color:var(--hi)}
+.tema .board{border:0;border-radius:8px;padding:0;gap:0;overflow:hidden;align-items:stretch;min-height:76px}
+.tema .board .team{padding:8px 24px}
+.tema .board .us{background:var(--us);color:var(--on-us);clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%)}
+.tema .board .them{background:var(--them);color:var(--on-them);clip-path:polygon(26px 0,100% 0,100% 100%,0 100%)}
+.tema .board .mid{justify-content:center;padding:6px 18px}
+.tema .board .score{font-weight:900;font-style:italic;font-size:68px;line-height:.85}
+.tema .board .tname{font-weight:800;font-style:italic;font-size:21px;line-height:1;letter-spacing:0;text-transform:none;color:inherit}
+.tema .board .tfouls{color:inherit;font-size:12px;letter-spacing:0;text-transform:none}
+.tema .board .pip{border-color:currentColor;border-width:1.5px}
+.tema .board .pip.on,.tema .board .pip.on.warn{background:currentColor;border-color:currentColor}
+.tema .board .bonus{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px}
+.tema .qsel button{font-weight:700}
+.tema .clock{font-weight:800}
+.tema .clock.run .dot{background:var(--made)}
+.tema .pl,.tema .arow{border-radius:6px;background:none}
+.tema .arow{padding:4px 8px}
+.tema .pl:hover,.tema .arow:hover{background:var(--raise)}
+.tema .pl .num,.tema .arow .num{width:40px;height:46px;padding-top:9px;font-weight:800;font-style:italic;font-size:23px;display:grid;place-items:center;background:var(--raise2);color:var(--ink);clip-path:polygon(20% 0,34% 0,40% 13%,60% 13%,66% 0,80% 0,83% 24%,100% 36%,100% 100%,0 100%,0 36%,17% 24%)}
+.tema .pl:not(.bench) .num,.tema .arow.on .num{background:var(--us);color:var(--on-us)}
+.tema .pl.sel,.tema .arow.on{background:var(--raise);border-color:var(--hi)}
+.tema .pl .pts{font-weight:800;font-style:italic;font-size:24px}
+.tema .act{border-radius:6px}
+.tema .act b{font-weight:800;font-size:21px}
+.tema .act.ok{background:color-mix(in srgb,var(--made) 16%,transparent)} .tema .act.ko{background:color-mix(in srgb,var(--miss) 15%,transparent)}
+.tema .opp .act{background:var(--them)} .tema .opp .act b{color:var(--on-them)} .tema .opp .act small{color:var(--on-them);opacity:.8} .tema .opp .act:hover{filter:brightness(1.4)} .tema .act:hover{filter:brightness(.95)}
+.tema .act small{color:var(--mute)}
+.tema .chip{border-radius:6px} .tema .chip b{font-weight:800;font-style:italic;font-size:22px}
+.tema .chip:hover{background:var(--raise2)} .tema .chip[aria-pressed="true"]{background:var(--us)}
+.tema .big{border-radius:6px;font-weight:900;font-style:italic;font-size:30px}
+.tema .who .n{font-weight:900;font-style:italic;font-size:34px}
+.tema .old{opacity:.45}
+.tema .log .ln2{font-weight:800;font-style:italic;font-size:18px;color:var(--hi)}
 
 /* ---------- Análise ---------- */
-.admin .chart .farea{fill-opacity:.9} .admin .chart .fband{fill-opacity:.7}
-@media (min-width:900px){ .admin .view>.card>.insights{display:grid;grid-template-columns:1fr 1fr;gap:10px 32px} }
+.tema .chart .farea{fill-opacity:.9} .tema .chart .fband{fill-opacity:.7}
+@media (min-width:900px){ .tema .view>.card>.insights{display:grid;grid-template-columns:1fr 1fr;gap:10px 32px} }
 
 /* ---------- Atletas ---------- */
-.admin .arow .pill.good{font-size:0;padding:0;width:10px;height:10px;background:var(--made);margin-right:6px}
-.admin .ficha-head{position:relative;isolation:isolate;overflow:hidden;background:var(--us);color:var(--on-us);padding:18px 24px;min-height:150px;gap:26px}
-.admin .ficha-head .bignum{color:inherit;font-weight:900;font-style:italic;font-size:170px;line-height:.75;letter-spacing:-.03em;min-width:0}
-.admin .ficha-head h2{font-weight:900;font-size:44px;line-height:.95}
-.admin .ficha-head .hint{color:inherit;font-weight:500}
-.admin .ficha-head .pill{background:var(--on-us);color:var(--us)}
+.tema .arow .pill.good{font-size:0;padding:0;width:10px;height:10px;background:var(--made);margin-right:6px}
+.tema .ficha-head{position:relative;isolation:isolate;overflow:hidden;background:var(--us);color:var(--on-us);padding:18px 24px;min-height:150px;gap:26px}
+.tema .ficha-head .bignum{color:inherit;font-weight:900;font-style:italic;font-size:170px;line-height:.75;letter-spacing:-.03em;min-width:0}
+.tema .ficha-head h2{font-weight:900;font-size:44px;line-height:.95}
+.tema .ficha-head .hint{color:inherit;font-weight:500}
+.tema .ficha-head .pill{background:var(--on-us);color:var(--us)}
 /* sobre o branco da etiqueta, nos dois temas */
-.admin .ficha-head .pill.good{color:#08824A} .admin .ficha-head .pill.bad{color:#CF3535} .admin .ficha-head .pill.warn{color:#A85300}
-.admin .ficha-head .btn-sm{background:color-mix(in srgb,currentColor 14%,transparent);color:inherit} .admin .ficha-head .btn-sm:hover{background:color-mix(in srgb,currentColor 24%,transparent)}
-.admin .ficha-head .btn-sm.go{background:var(--on-us);color:var(--us)}
-.admin .ficha-head button:focus-visible{outline-color:var(--on-us)}
-.admin .lead .first b,.admin .rec{color:var(--hi)}
-.admin .lead .first b{font-weight:800;font-style:italic;font-size:32px}
+.tema .ficha-head .pill.good{color:#08824A} .tema .ficha-head .pill.bad{color:#CF3535} .tema .ficha-head .pill.warn{color:#A85300}
+.tema .ficha-head .btn-sm{background:color-mix(in srgb,currentColor 14%,transparent);color:inherit} .tema .ficha-head .btn-sm:hover{background:color-mix(in srgb,currentColor 24%,transparent)}
+.tema .ficha-head .btn-sm.go{background:var(--on-us);color:var(--us)}
+.tema .ficha-head button:focus-visible{outline-color:var(--on-us)}
+.tema .lead .first b,.tema .rec{color:var(--hi)}
+.tema .lead .first b{font-weight:800;font-style:italic;font-size:32px}
 
 /* ---------- Tablet e telemóvel ---------- */
 @media (max-width:1100px){
@@ -251,9 +251,9 @@ body.admin.escuro{
   .scorer .star{flex:1} .scorer .rest{flex:1;margin:0;padding:0} .scorer .rest button:first-child{border-top:0}
 }
 @media (max-width:760px){
-  .admin .app{padding-left:calc(14px + env(safe-area-inset-left,0px));padding-right:calc(14px + env(safe-area-inset-right,0px));padding-bottom:calc(86px + env(safe-area-inset-bottom,0px));gap:12px}
-  .topbar{justify-content:space-between;gap:10px}
-  .topbar .openpill{margin-left:auto;padding:0 10px} .openpill span{max-width:130px}
+  .tema .app{padding-left:calc(14px + env(safe-area-inset-left,0px));padding-right:calc(14px + env(safe-area-inset-right,0px));padding-bottom:calc(86px + env(safe-area-inset-bottom,0px));gap:12px}
+  .topbar{gap:10px} .topbar .brand{margin-right:auto}
+  .topbar .openpill{padding:0 10px} .openpill span{max-width:130px}
   .topbar:has(.openpill:not([hidden])) .brand{font-size:0;gap:0}
   .topbar .syncchip span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .topbar .syncchip i{width:11px;height:11px}
@@ -262,8 +262,8 @@ body.admin.escuro{
   .mainnav button svg{display:block}
   .mainnav button[aria-current]{background-position:0 0}
   .mainnav button[aria-current] svg{color:var(--hi)}
-  .admin .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
-  .admin h1{font-size:46px}
+  .tema .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  .tema h1{font-size:46px}
   .pagehead .seg{order:3;flex:1 0 100%} .pagehead .seg button{flex:1}
   .bug{height:132px}
   .bug .side{flex-direction:column;align-items:flex-start;justify-content:center;gap:10px;padding:0 16px}
@@ -278,21 +278,24 @@ body.admin.escuro{
   .gs{grid-column:3 / -1;grid-row:2} .glist .flow{height:24px}
   .gs:empty{display:none}
   .gd{font-size:22px} .gr b{font-size:28px} .gx{width:36px}
-  .admin .anatabs button{flex:0 1 auto;font-size:17px;padding:9px 10px}
-  .admin .ficha-head{gap:8px 18px;padding:16px;min-height:0} .admin .ficha-head .bignum{font-size:110px} .admin .ficha-head h2{font-size:34px}
-  .admin .ficha-head>div:nth-child(2){flex:1 1 0} .admin .ficha-head>div:last-child{flex:1 0 100%;align-items:flex-start!important}
-  .admin .board .score{font-size:52px}
+  .tema .anatabs button{flex:0 1 auto;font-size:17px;padding:9px 10px}
+  .tema .ficha-head{gap:8px 18px;padding:16px;min-height:0} .tema .ficha-head .bignum{font-size:110px} .tema .ficha-head h2{font-size:34px}
+  .tema .ficha-head>div:nth-child(2){flex:1 1 0} .tema .ficha-head>div:last-child{flex:1 0 100%;align-items:flex-start!important}
+  .tema .board .score{font-size:52px}
 }
 @media (max-width:560px){
-  .admin .lead .first b{font-size:25px}
-  .admin .board .mid{padding:8px}
-  .admin .board .team{padding:8px 16px}
-  .admin .board .us{clip-path:polygon(0 0,100% 0,calc(100% - 16px) 100%,0 100%);margin-right:-8px} .admin .board .them{clip-path:polygon(16px 0,100% 0,100% 100%,0 100%);margin-left:-8px}
+  .tema .lead .first b{font-size:25px}
+  .tema .board .mid{padding:8px}
+  .tema .board .team{padding:8px 16px}
+  .tema .board .us{clip-path:polygon(0 0,100% 0,calc(100% - 16px) 100%,0 100%);margin-right:-8px} .tema .board .them{clip-path:polygon(16px 0,100% 0,100% 100%,0 100%);margin-left:-8px}
 }
 
 /* ---------- Zonas e duplas ---------- */
-.admin .zmap .zl,.admin .zmap .zs{fill:var(--ink);fill-opacity:1;stroke:var(--halo)}
-.admin .zmap .zf{stroke:var(--panel)}
-.admin .pmat .pcv{fill:var(--ink)} .admin .pmat .pcv.dk{fill:var(--cell)}
-.admin .chart .chit:hover{fill:var(--ink);fill-opacity:.05}
-.admin .heat li.zhot::before{background:var(--h6)} .admin .heat li.zcold::before{background:var(--h0)}
+.tema .zmap .zl,.tema .zmap .zs{fill:var(--ink);fill-opacity:1;stroke:var(--halo)}
+.tema .zmap .zf{stroke:var(--panel)}
+.tema .pmat .pcv{fill:var(--ink)} .tema .pmat .pcv.dk{fill:var(--cell)}
+.tema .chart .chit:hover{fill:var(--ink);fill-opacity:.05}
+.tema .heat li.zhot::before{background:var(--h6)} .tema .heat li.zcold::before{background:var(--h0)}
+
+/* ---------- Conta das jogadoras ---------- */
+.tema .whodlg{border:0;border-radius:8px}
