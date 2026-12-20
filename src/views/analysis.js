@@ -1,4 +1,4 @@
-import { db, P, UI, app, save, TEAMS, surname, short, mode } from '../state.js';
+import { db, P, UI, app, save, TEAMS, surname, short } from '../state.js';
 import { $, esc, fmtDate, pct, sgn, pmCls, qLabel, pc, toast, shareFile } from '../util.js';
 import { preloadReport, reportModule } from '../pdf.js';
 import { teamAnalysis, FAST, LEAD, leaders, gameRecords, CLOSE, closeMoments, pointSources, zoneTable } from '../analysis.js';
@@ -7,8 +7,7 @@ import { ZONES, FINE, courtLines, mark } from '../court.js';
 import { C_US, C_THEM, ZCOLORS, lineChart, bindCharts, shotsCard, flowChart, diffBars, zoneMap, fineTable, pairMatrix, assistNet, scatterChart, pppBars, groupBars } from './charts.js';
 
 /* Aba Análise: dados avançados de uma equipa (Sub18, Sub22, Seniores) e das suas jogadoras, só com os jogos terminados,
-   divididos por assunto em separadores (TABS).
-   Líderes e recordes, jogos apertados, origem dos pontos e comparar jogadoras: por enquanto só na conta admin. */
+   divididos por assunto em separadores (TABS). */
 
 const f1 = v => v == null || !isFinite(v) ? '–' : (Math.abs(v) < .05 ? 0 : v).toFixed(1);
 const s1 = v => v == null || !isFinite(v) ? '–' : (v >= .05 ? '+' : '') + f1(v);
@@ -21,30 +20,30 @@ function defaultTeam() {
   return last ? last.comp : TEAMS[0];
 }
 
-/* [chave, nome, o que tem, conteúdo, só na conta admin] */
+/* [chave, nome, o que tem, conteúdo] */
 const TABS = [
   ['resumo', 'Resumo', 'Como está a correr a época: resultados, os quatro fatores e a evolução jogo a jogo.', an => summaryView(an)],
   ['periodos', 'Períodos e ritmo', 'Como correm os jogos: cada período, o marcador, o ritmo e a transição.',
-    an => periodsCard(an) + flowCard(an) + (an.nl && !mode.viewer ? closeCard(an) : '') + paceCard(an) + transitionCard(an)],
+    an => periodsCard(an) + flowCard(an) + (an.nl ? closeCard(an) : '') + paceCard(an) + transitionCard(an)],
   ['lancamento', 'Lançamento', 'De onde lançamos e onde rende mais.',
-    an => (mode.viewer ? '' : sourcesCard(an)) + shotsCard(an.shots, an.nl, 'Lançamento da equipa') + teamZonesCard(an)],
+    an => sourcesCard(an) + shotsCard(an.shots, an.nl, 'Lançamento da equipa') + teamZonesCard(an)],
   ['quintetos', 'Quintetos e duplas', 'Quem joga melhor com quem.', an => (an.nl ? lineupsCard(an) : '') + onOffCard(an) + pairsCard(an) + assistCard(an)],
   ['jogadoras', 'Jogadoras', 'Os números de cada uma. Toca numa jogadora para ver a análise dela.', an => playersView(an)],
-  ['recordes', 'Líderes e recordes', 'Quem lidera cada categoria e as melhores marcas num jogo.', an => leadersCard(an) + recordsCard(an), true],
-  ['comparar', 'Comparar', 'Duas jogadoras lado a lado.', an => compareView(an), true]
+  ['recordes', 'Líderes e recordes', 'Quem lidera cada categoria e as melhores marcas num jogo.', an => leadersCard(an) + recordsCard(an)],
+  ['comparar', 'Comparar', 'Duas jogadoras lado a lado.', an => compareView(an)]
 ];
 
 export function render() {
   const A = UI.ana;
   if (!TEAMS.includes(A.team)) A.team = defaultTeam();
-  const tabs = TABS.filter(t => !t[4] || !mode.viewer), cur = tabs.find(([k]) => k === A.sub) || tabs[0];
+  const cur = TABS.find(([k]) => k === A.sub) || TABS[0];
   A.sub = cur[0];
   const an = teamAnalysis(A.team);
   const nb = an.n - an.nl;
   const head = `<div class="card"><div class="rowline" style="margin:0"><h2>Análise</h2>
       <span class="seg big-seg">${TEAMS.map(t => `<button data-n="team" data-v="${t}" aria-pressed="${A.team === t}">${t}</button>`).join('')}</span></div>
       ${an.n ? `<p class="hint" style="margin:6px 0 0">${an.n} ${an.n === 1 ? 'jogo terminado' : 'jogos terminados'} dos ${esc(A.team)}${nb ? ` · ${an.nl} com registo ao vivo, ${nb} só com boletim` : ''}</p>
-      <div class="anatabs" role="group" aria-label="Partes da análise">${tabs.map(([k, v]) => `<button data-n="sub" data-v="${k}" aria-pressed="${A.sub === k}">${v}</button>`).join('')}</div>
+      <div class="anatabs" role="group" aria-label="Partes da análise">${TABS.map(([k, v]) => `<button data-n="sub" data-v="${k}" aria-pressed="${A.sub === k}">${v}</button>`).join('')}</div>
       <p class="hint" style="margin:8px 0 0">${cur[2]}</p>` : ''}</div>`;
   let body;
   if (!an.n) body = `<div class="card"><p class="hint" style="margin:0">Ainda não há jogos terminados dos ${esc(A.team)}. A análise aparece quando terminares o primeiro.</p></div>`;
@@ -518,7 +517,7 @@ function playerView(an, r) {
       <div style="min-width:0;flex:1"><h2 style="margin:0 0 4px">${esc(p.name)}</h2>
         <div class="hint" style="font-size:14px">${esc(A.team)} · ${games(x.n)}${x.nl < x.n ? ` (${x.nl} com registo ao vivo)` : ''}</div></div>
       <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
-        <span class="btnrow">${mode.viewer ? '' : `<button class="btn-sm" data-n="cmpwith" data-v="${p.id}">Comparar</button>`}<button class="btn-sm" data-n="back">← Todas as jogadoras</button></span>
+        <span class="btnrow"><button class="btn-sm" data-n="cmpwith" data-v="${p.id}">Comparar</button><button class="btn-sm" data-n="back">← Todas as jogadoras</button></span>
         <span class="btnrow"><button class="btn-sm" data-n="ficha" data-v="${p.id}">Ficha da atleta</button><button class="btn-sm go" data-n="pdf" data-v="${p.id}">Relatório PDF</button></span>
       </div></div>`;
   const tiles = `<div class="card"><div class="tiles">
